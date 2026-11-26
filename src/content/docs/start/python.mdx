@@ -1,0 +1,65 @@
+---
+title: Install the Python scrapers
+description: Install the PyPI bundle or a single scraper and save media from Python.
+---
+
+Use Python 3.13 or newer. Each scraper exposes an async `scrape()` function. Create a virtual environment first.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install pinchana-scraper
+```
+
+The [bundle on PyPI](https://pypi.org/project/pinchana-scraper/) provides one import namespace for all 13 scrapers.
+
+## Download a YouTube Short
+
+Install FFmpeg on your system if your chosen download needs audio and video merging. Save this as `download.py`.
+
+```python
+import asyncio
+import sys
+
+from pinchana_scraper import shorts
+
+
+async def main():
+    result = await shorts.scrape(sys.argv[1], cache_dir="./downloads")
+    print(result.caption)
+    if result.video_url:
+        print(result.media_path(result.video_url))
+
+
+asyncio.run(main())
+```
+
+Run it with a public Shorts URL. Set `VPN_ENABLED=false` when running outside a Gluetun deployment.
+
+```sh
+VPN_ENABLED=false python download.py 'https://www.youtube.com/shorts/VIDEO_ID'
+```
+
+Replace `VIDEO_ID` with the ID of your Short. Files are saved under `./downloads`. Use `result.media_path(url)` to map media URLs in the result to local files. Catch `pinchana_core.ScrapeError` for scraper failures and read its `status_code` and `detail` fields.
+
+## Install only the scraper you need
+
+For example, install `pinchana-shorts` and replace the import in the example with `from pinchana_shorts import scrape`. Call `await scrape(...)` directly.
+
+| Platform | Install command | Import for that package |
+| --- | --- | --- |
+| Apple Music | `pip install pinchana-apple-music` | `pinchana_apple_music` |
+| Bluesky | `pip install pinchana-bluesky` | `pinchana_bluesky` |
+| Coub | `pip install pinchana-coub` | `pinchana_coub` |
+| Deezer | `pip install pinchana-deezer` | `pinchana_deezer` |
+| Instagram | `pip install pinchana-inst` | `pinchana_inst` |
+| SoundCloud | `pip install pinchana-soundcloud` | `pinchana_soundcloud` |
+| Spotify | `pip install pinchana-spotify` | `pinchana_spotify` |
+| Threads | `pip install pinchana-threads` | `pinchana_threads` |
+| TikTok | `pip install pinchana-tiktok` | `pinchana_tiktok` |
+| X / Twitter | `pip install pinchana-twitter` | `pinchana_twitter` |
+| YouTube Music | `pip install pinchana-ytmusic` | `pinchana_ytmusic` |
+| YouTube Shorts | `pip install pinchana-shorts` | `pinchana_shorts` |
+| YouTube group uploads | `pip install pinchana-ytgroups` | `pinchana_ytgroups` |
+
+Individual [scraper READMEs](https://github.com/Pinchana/pinchana-api/tree/main/scrapers) list platform-specific credentials and system dependencies. If you need a shared service for multiple clients, use the [HTTP API](/api/quickstart/).

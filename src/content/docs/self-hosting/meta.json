@@ -1,0 +1,10 @@
+{
+	"title": "Self-host the API",
+	"pages": [
+		"quickstart",
+		"api-environment",
+		"operations",
+		"api-development",
+		"contributing"
+	]
+}

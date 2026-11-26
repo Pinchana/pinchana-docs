@@ -6,11 +6,12 @@ services:
     command:
       - sh
       - -c
-      - bun install --frozen-lockfile && bun run build
+      - bun install --frozen-lockfile && bun --bun run build
     volumes:
       - ./package.json:/app/package.json:ro
       - ./bun.lock:/app/bun.lock:ro
       - ./astro.config.mjs:/app/astro.config.mjs:ro
+      - ./press.config.tsx:/app/press.config.tsx:ro
       - ./tsconfig.json:/app/tsconfig.json:ro
       - ./src:/app/src:ro
       - ./public:/app/public:ro

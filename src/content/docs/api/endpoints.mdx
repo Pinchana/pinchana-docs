@@ -1,153 +1,49 @@
 ---
-title: Endpoint reference
-description: Canonical scrape, legacy compatibility, media, browser-session, DLP, health, admin, and mobile route families.
+title: HTTP endpoints
+description: Find the route for scraping, inspection, media, jobs, and operations.
 ---
 
-This page describes the public gateway surface. Scraper service ports are implementation details; integrations should call the gateway.
-
-## Canonical machine API
-
-### `POST /v1/scrape`
-
-**Authentication:** `X-API-Key`
-
-Request:
-
-```json
-{"url":"https://www.instagram.com/p/SHORTCODE/"}
-```
-
-Returns the stable API v1 `{data, meta}` envelope. This is the canonical route for new machine integrations.
-
-### `POST /scrape`
-
-**Authentication:** `X-API-Key`
-
-Compatibility route using the same validation/routing limits but returning the older flat response. Existing clients can continue using it; new clients should use `/v1/scrape`.
-
-### `GET /media/{path...}`
-
-**Authentication:** `X-API-Key`
-
-Serves protected files from the shared media cache. Supports byte-range behavior required by media players/downloaders. A media URL returned by a machine scrape is not intentionally public; send the same machine credential when retrieving it.
-
-## Browser-session API
-
-These routes are consumed by Pinchana Web's server-side BFF, not directly by ordinary browser UI code.
-
-### `POST /web/verify`
-
-Accepts a one-use Cloudflare Turnstile token. API calls Siteverify, validates configured hostname/action, and returns a signed browser-session token on success.
-
-### `GET /web/session`
-
-Validates the signed browser-session bearer token and returns its status/expiry metadata.
-
-### `GET /web/identity`
-
-Publicly returns the configured project-issued custom-instance certificate envelope. If no certificate is installed, the route can return `503`.
-
-### `GET /web/build`
-
-Public sanitized build manifest containing the API release and public repository/module revisions baked into the deployment. It does not expose secret configuration or infrastructure details.
-
-### `POST /v1/web/scrape`
-
-**Authentication:** signed web-session bearer token
-
-Canonical browser scrape route. Returns the same normalized v1 contract as `/v1/scrape`, but protected media paths are under `/web/media/...`.
-
-The current Pinchana Web client requires this route.
-
-### `POST /web/scrape`
-
-Legacy browser compatibility route. Current Web uses `/v1/web/scrape` instead.
-
-### `GET /web/media/{path...}`
-
-**Authentication:** signed web-session bearer token
-
-Streams protected cache media for a verified browser session, including range requests.
-
-### `GET /web/capabilities`
-
-**Authentication:** signed web-session bearer token
-
-Advertises optional browser features. Current Web checks whether DLP reports `available: true` and `protocol: 2`, then narrows its YouTube controls to advertised option lists.
-
-### `POST /web/convert/gif`
-
-**Authentication:** signed web-session bearer token
-
-Converts an authenticated already-cached media file to GIF with bounded server-side FFmpeg limits. It does not accept arbitrary uploads or remote URLs.
-
-## Browser DLP routes
-
-When `DLP_ENABLED=true` and the internal DLP stack is healthy, the gateway exposes owner-bound routes under `/web/dlp/jobs...` for:
-
-- allocating a job;
-- submitting validated fixed download options and optional cookie ciphertext;
-- reading job state/progress;
-- streaming the completed file.
-
-Pinchana Web proxies these as same-origin `/api/dlp/jobs...` routes. The internal `pinchana-dlp` API is not exposed directly to browsers.
-
-See [DLP protocol v2](/api/private-downloads-dlp/) for the job and encryption model.
-
-## Health and administration
-
-### `GET /health`
-
-Public gateway/VPN health summary used for deployment checks.
-
-### `GET /admin/vpn/status`
-
-**Authentication:** `X-API-Key`
-
-Returns VPN/Gluetun status information.
-
-### `POST /admin/vpn/rotate`
-
-**Authentication:** `X-API-Key`
-
-Requests an immediate VPN rotation through the configured Gluetun control API.
-
-### `GET /admin/modules`
-
-**Authentication:** `X-API-Key`
-
-Returns configured module status/metadata.
-
-### `DELETE /admin/mobile/installations/{installation_id}`
-
-**Authentication:** `X-API-Key`
-
-Revokes a native-client installation and its refresh-token families when mobile installation sessions are in use.
-
-## Mobile installation sessions
-
-These endpoints belong to the API but are not used by Pinchana Web:
-
-- `POST /v1/mobile/challenges`
-- `POST /v1/mobile/grants`
-- `POST /v1/mobile/session/refresh`
-- `DELETE /v1/mobile/session`
-- `POST /v1/mobile/attest` — deprecated alias for older clients
-
-They use scoped installation access/refresh tokens rather than machine keys or browser sessions.
-
-## Errors
-
-API v1 errors use:
-
-```json
-{
-  "error": {
-    "code": "unsupported_url",
-    "message": "...",
-    "details": null
-  }
-}
-```
-
-See [Errors and media lifecycle](/api/errors-media/) for authentication, upstream, cache, and media behavior.
+The tables show the gateway paths. Open `/docs` on your running gateway for request bodies and response schemas.
+
+## Machine clients
+
+Use `X-API-Key` for these requests.
+
+| Route | Use |
+| --- | --- |
+| `POST /v1/scrape` | Submit `{"url":"https://…" }` and get normalized metadata and cached media. |
+| `POST /v1/inspect` | Read metadata and quote details without downloading. Available for Bluesky, Coub, Threads, and X / Twitter. |
+| `GET /media/{platform}/{post_id}/{filename}` | Download a cached asset returned by scrape. |
+| `POST /v1/bot/ytgroups` | Prepare a full YouTube video for an authorized Telegram client. |
+| `DELETE /v1/bot/cache/{scope}` | Release a Telegram upload's transient cache when finished. |
+| `POST /scrape` | Legacy flat scrape response for existing clients. |
+
+Prefer `/v1/scrape` for new integrations. [First API request](/api/quickstart/) · [Response schemas](/api/schemas/)
+
+## Web sessions
+
+The browser client reaches these via its same-origin server proxy. The gateway expects a bearer session except on the public entry points.
+
+| Route | Use |
+| --- | --- |
+| `POST /web/verify` | Public entry point that exchanges a valid Turnstile token for a session. |
+| `GET /web/session` | Verify the current session. |
+| `GET /web/capabilities` | Check features and options available to this session. |
+| `GET /web/build` and `GET /web/identity` | Read public build information or the installed instance certificate. |
+| `POST /v1/web/scrape` and `GET /web/media/…` | Scrape a post and fetch its media. |
+| `POST /web/convert/gif` | Convert eligible media when the GIF capability is advertised. |
+| `/web/playlists/jobs` | Prepare and fetch a [playlist archive](/api/playlists/). |
+| `/web/dlp/jobs` | Allocate and fetch a [private download](/api/private-downloads-dlp/). |
+
+The optional DLP gateway also exposes owner-bound `/v1/dlp/…` routes for machine integrations and `/v1/mobile/dlp/…` for scoped installation sessions. [DLP access](/api/private-downloads-dlp/)
+
+## Operations
+
+| Route | Access and use |
+| --- | --- |
+| `GET /health` | Public status and loaded scraper modules. |
+| `GET /admin/modules` | Machine key. Inspect the active registry. |
+| `GET /admin/vpn/status` | Machine key. Read Gluetun status. |
+| `POST /admin/vpn/rotate` | Machine key. Request a VPN reconnect. |
+| `GET /v1/admin/cache/sweep` | Cache-admin machine key. Read a sweep report. |
+| `POST /v1/admin/cache/clear` | Cache-admin machine key. Clear the selected cache. |

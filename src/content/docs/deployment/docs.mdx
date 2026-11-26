@@ -1,65 +1,38 @@
 ---
-title: Deploy these docs
-description: Build and serve the Astro Starlight documentation site with Bun, Docker Compose, Nginx, and a reverse proxy.
+title: Build and serve these docs
+description: Preview the Fumadocs site and serve the static export with Docker Compose.
 ---
 
-`Pinchana/pinchana-docs` is a static Astro Starlight site. It has no runtime dependency on Pinchana API or Pinchana Web.
+## Preview changes
 
-## Validate the source
+Install Bun and Node.js 22.23.4 or newer. Clone the [docs repository](https://github.com/Pinchana/pinchana-docs) and run these commands at its root.
 
 ```sh
-git clone https://github.com/Pinchana/pinchana-docs.git
-cd pinchana-docs
 bun install --frozen-lockfile
+bun run dev:foreground
+```
+
+Open `http://localhost:4321`. Content lives in `src/content/docs/`. A folder's `meta.json` controls sidebar order.
+
+```sh
 bun run check
 bun run build
 ```
 
-The static output is written to `dist/`.
+The build writes the pages, assets, and search index to `dist/`.
 
-## Docker Compose deployment
-
-The repository includes a two-service Compose setup:
-
-- `docs-build` uses `oven/bun:1.3.14-debian`, installs the frozen lockfile, and runs the Astro build into a named `docs-dist` volume.
-- `docs` uses `nginx:1.29-alpine` and serves that read-only build output.
-
-Start it with:
+## Serve with Docker Compose
 
 ```sh
 docker compose up --detach
-docker compose ps
+curl --fail-with-body http://127.0.0.1:4321/
 ```
 
-By default Nginx binds to:
+The build service writes `dist/` to a shared volume and Nginx serves that static output. The host port defaults to loopback. Use `DOCS_BIND_ADDRESS` and `DOCS_HOST_PORT` if your reverse proxy needs a different binding.
 
-```text
-127.0.0.1:4321
-```
-
-Override with `DOCS_BIND_ADDRESS` and `DOCS_HOST_PORT` if needed.
-
-## Reverse proxy
-
-For the canonical deployment:
-
-```text
-https://docs.pinchana.cc -> http://127.0.0.1:4321
-```
-
-Terminate TLS at the host reverse proxy. The docs service itself contains no application secrets and should not need access to the API/Web private environments.
-
-## Update
-
-After pulling documentation changes, recreate the Compose project so the one-shot builder produces a new `docs-dist` volume content before Nginx serves it:
+After updating the checkout, rebuild the static files and check the site again.
 
 ```sh
-git pull --ff-only
-docker compose up --detach --force-recreate docs-build docs
+docker compose run --rm docs-build
+docker compose up --detach --no-deps docs
 ```
-
-If dependency files changed, the named `docs-node-modules` volume can retain old installation state. The build still runs `bun install --frozen-lockfile`; if diagnosing dependency corruption, remove only the docs-specific dependency/cache volumes and rebuild, not unrelated Pinchana application volumes.
-
-## Authoring source of truth
-
-These docs intentionally cover public Pinchana API and Pinchana Web behavior. Before publishing a change, verify commands/defaults against their current repositories and run both `bun run check` and `bun run build` here.

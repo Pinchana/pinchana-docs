@@ -1,161 +1,44 @@
 ---
-title: Operations and releases
-description: Production updates, health, VPN recreation, coherent image pins, CalVer release tooling, GitHub Releases, and tag policy.
+title: Update and operate the API
+description: Check gateway health, deploy a coherent release, and enable automatic stable updates.
 ---
 
-Production operation has two separate jobs: **deploy released images safely** and **publish new releases correctly**.
+Run these commands from your production API checkout and keep a private copy of your working `.env` before changing image pins.
 
-## Production updates
-
-The supported production update path is the rolling updater, not ad-hoc `docker compose pull` across mutable tags.
-
-Preview the next coherent API release:
+## Check the running stack
 
 ```sh
-python scripts/update_rolling.py --env-file .env --dry-run
-```
-
-Apply it:
-
-```sh
-python scripts/update_rolling.py --env-file .env
-```
-
-The updater discovers the newest coherent CalVer release through the configured `stable` repositories, verifies that all selected services report the same product release, pulls their exact release tags, and atomically writes immutable image digests to `.env` only after every selected image resolves successfully.
-
-DLP image variables are untouched unless explicitly included:
-
-```sh
-python scripts/update_rolling.py --env-file .env --dlp --dry-run
-python scripts/update_rolling.py --env-file .env --dlp
-```
-
-Then apply/recreate the stack as appropriate:
-
-```sh
-docker compose --env-file .env config --quiet
-docker compose --env-file .env up --detach
 docker compose --env-file .env ps
+curl --fail-with-body http://localhost:8080/health
+docker compose --env-file .env logs --tail=100 server gluetun
 ```
 
-## Health and logs
+Include `--profile dlp` when checking DLP services. Only share log excerpts after removing URLs or credentials.
 
-Gateway health:
+## Update to the latest stable images
 
 ```sh
-curl --fail-with-body --silent --show-error http://127.0.0.1:8080/health
+python3 scripts/update_rolling.py --env-file .env
+docker compose --env-file .env config --quiet
+docker compose --env-file .env up --detach --wait
 ```
 
-Target logs rather than dumping the entire rendered configuration:
+If you run DLP, add `--dlp` to the updater and `--profile dlp` to Compose. The updater verifies that the Pinchana images come from one release and writes digest pins.
+
+Use Compose to recreate Gluetun when changing its image or settings, then check that the gateway can serve requests in its network namespace.
+
+## Automate stable updates
+
+On an existing DLP host, schedule `scripts/deploy_stable.py` under the user that manages the Docker stack. The project provides a [cron example](https://github.com/Pinchana/pinchana-api/blob/main/DOCKER.md#automatic-stable-updates).
+
+The updater waits for a published stable GitHub release and its successful Docker build. It verifies the image versions, defers while a DLP worker is active, and restores the prior configuration if the rollout fails its health checks. Inspect run history with `journalctl -t pinchana-stable`.
+
+## Publish a release as a maintainer
+
+The API repository uses `YY.MM.ITERATION` versions. The release script updates package versions and lockfiles, then publishes the annotated tag and GitHub release.
 
 ```sh
-docker compose --env-file .env logs --tail=100 server
-docker compose --env-file .env logs --tail=100 threads twitter
+python scripts/version.py bump --publish -n "Describe the release"
 ```
 
-Avoid logging credentials, cookie contents, authorization headers, DLP request bodies, or full rendered Compose environment.
-
-## Gluetun recreation
-
-Do not use:
-
-```sh
-docker restart gluetun
-```
-
-A raw restart can lose/reuse runtime state in ways that do not reapply the intended Compose environment and has caused VPN authentication problems. Recreate through Compose instead:
-
-```sh
-docker compose --env-file .env up --detach --force-recreate gluetun
-```
-
-The normal scraper/gateway services share its network namespace, so plan a short interruption while it is recreated.
-
-## Product version
-
-`VERSION` in the parent API repository is the product release source of truth and uses:
-
-```text
-YY.MM.ITERATION
-```
-
-Examples within one month increment the final integer; the first release in a new month resets the iteration to 1. Python packages use the PEP 440 equivalent without zero-padded numeric segments (`26.08.7` → `26.8.7`).
-
-## Normal release
-
-Run from a clean parent checkout with authenticated `git`, `uv`, and `gh`:
-
-```sh
-python scripts/version.py bump --publish -n "Describe the release here"
-```
-
-For multiline notes:
-
-```sh
-python scripts/version.py bump --publish -F RELEASE_NOTES.md
-```
-
-For an explicit version:
-
-```sh
-python scripts/version.py set YY.MM.N --publish -n "Release notes"
-```
-
-The current release tool performs the full version synchronization:
-
-1. Requires clean parent/submodule worktrees.
-2. Synchronizes and initializes submodules.
-3. Fetches each submodule's remote default branch and safely advances stale parent pins; divergent history aborts.
-4. Updates parent `VERSION`, Python submodule `project.version`, and matching `uv.lock` files.
-5. Commits version metadata in affected submodules.
-6. Pushes submodule HEADs so every parent pointer is remotely reachable.
-7. Commits/pushes the parent `VERSION` and updated submodule pointers.
-8. With `--publish`, creates the matching annotated tag and delegates to `scripts/publish_release.py` to push it and create the GitHub Release through `gh`.
-
-Use `--local-only` only when you intentionally want the old metadata-only behavior without synchronization/commits/pushes:
-
-```sh
-python scripts/version.py bump --local-only
-```
-
-## Publish an existing local tag
-
-If the version commit is complete and the matching tag already exists locally on the current HEAD:
-
-```sh
-python scripts/publish_release.py -n "Describe the release here"
-```
-
-The publisher requires:
-
-- clean worktree;
-- submodules matching the parent pins;
-- `scripts/version.py check --tag v<VERSION>` to pass;
-- local tag to exist and resolve to current HEAD.
-
-It pushes the branch/tag and creates or updates the GitHub Release.
-
-`--retag` exists only to repair an **unpushed local tag** that was created before the final release commit. It refuses to move a tag already present on `origin`.
-
-Never force-move a published release tag as routine release practice. If an already-published release needs a correction, prefer a new patch iteration unless you have explicitly established that the remote tag produced no release artifacts and are intentionally repairing it.
-
-## Docker tag policy
-
-Official images use:
-
-```text
-ghcr.io/pinchana/pinchana-api/<service>:<tag>
-```
-
-- Push to `main` publishes the development snapshot channel `latest`.
-- Exact release tag `vYY.MM.N` publishes immutable `YY.MM.N`, rolling monthly `YY.MM`, and `stable`.
-- Release CI validates that the Git tag matches `VERSION`.
-- The legacy `stable` Git branch is not a release source.
-
-Production should discover through `stable` only via `update_rolling.py`, then persist immutable digests.
-
-## DLP rollout
-
-Do not combine an ordinary API update with an unplanned DLP enablement. DLP has its own preflight/canary sequence. Updating DLP image digests with `--dlp` is safe while `DLP_ENABLED=false`; advertising the capability is a separate operational decision.
-
-See [DLP operations and security](/dlp/operations/).
+The tag triggers the gateway and DLP image builds on GHCR. Publishing the stable GitHub release starts the PyPI upload for the core, platform packages, and bundle. [Release procedure](https://github.com/Pinchana/pinchana-api/blob/main/docs/RELEASING.md)

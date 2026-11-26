@@ -1,107 +1,26 @@
 ---
-title: Custom API instances
-description: Project-issued Ed25519 instance certificates, origin validation, Turnstile binding, installation, renewal, and trust limits.
+title: Connect a custom API instance
+description: Verify an approved HTTPS API origin in the official Web app.
 ---
 
-The official Pinchana Web client accepts a custom API only when the exact origin has a valid, unexpired Ed25519 certificate issued by the Pinchana project.
+The official Web app accepts an API origin with a valid, unexpired Ed25519 instance certificate issued by the Pinchana project. The certificate binds the exact API origin and the public Turnstile site key.
 
-This is a security boundary, not a cosmetic verification badge. Without it, the Web server's same-origin `/api/...` routes could be pointed at arbitrary user-supplied servers.
+## In Pinchana Web
 
-## Certificate envelope
+1. Open **Settings** and find the API instance controls.
+2. Enter the approved HTTPS origin, such as `https://api.example.com`. Enter only the origin, without a path or query string.
+3. Verify the instance and complete the fresh browser verification prompt.
 
-An approved API publishes the public envelope from `GET /web/identity`:
+If verification fails, check that the origin matches the certificate and that the certificate is still valid.
 
-```json
-{
-  "payload": "BASE64URL_JSON_CLAIMS",
-  "signature": "BASE64URL_ED25519_SIGNATURE"
-}
-```
+## On the API host
 
-The certificate binds:
-
-- issuer and certificate protocol version;
-- the exact normalized API origin;
-- the public Cloudflare Turnstile site key used by the Web hostname;
-- issue time;
-- expiry time.
-
-Production custom origins must use HTTPS and must not include credentials, paths, query strings, or fragments. Local development can permit HTTP origins.
-
-## Connection flow
-
-1. The user enters an API origin in Web Settings.
-2. Browser code fetches that origin's `/web/identity` public envelope.
-3. The origin and envelope are submitted to same-origin `POST /api/instance`.
-4. The Web server verifies the Ed25519 signature with server-only `PINCHANA_INSTANCE_PUBLIC_KEY` and validates the claims, exact origin, and time bounds.
-5. The certificate is stored in the HttpOnly `pinchana_instance` cookie until its expiry.
-6. The previous Web session is cleared.
-7. Turnstile and future API calls use the certified origin/site-key pair.
-
-The custom API URL is not persisted as an arbitrary local-storage string. Server-side code derives the trusted origin from the verified certificate.
-
-## API operator installation
-
-Instance operators receive the certificate envelope, never the project signing key. The simplest Compose configuration is a quoted one-line JSON value:
+Install the one-line certificate envelope issued for your origin. Use the file variant if your deployment mounts a certificate file.
 
 ```dotenv
 PINCHANA_INSTANCE_CERTIFICATE='{"payload":"BASE64URL_CLAIMS","signature":"BASE64URL_SIGNATURE"}'
-PINCHANA_INSTANCE_CERTIFICATE_FILE=
 ```
 
-The same API deployment needs its private Turnstile configuration:
+Configure the API's private Turnstile settings for the Web hostname and recreate `server`. Verify the public identity at `https://api.example.com/web/identity`. A `503` indicates that the running gateway has no usable certificate source.
 
-```dotenv
-TURNSTILE_SECRET_KEY=REPLACE_WITH_PRIVATE_TURNSTILE_SECRET
-TURNSTILE_EXPECTED_HOSTNAME=pinchana.example.com
-TURNSTILE_EXPECTED_ACTION=turnstile-spin-v1
-TURNSTILE_SESSION_SECRET=REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS
-```
-
-The certificate contains the public Turnstile **site key**. It must never contain the private Siteverify secret.
-
-Recreate the gateway and verify the public identity through the final HTTPS origin:
-
-```sh
-docker compose --env-file .env up --detach --force-recreate server
-curl --fail-with-body --silent --show-error https://api.example.com/web/identity
-```
-
-A `503` means no certificate source reached the running `server` container.
-
-## File-based certificate
-
-For secret-management systems that prefer files, mount the public envelope read-only and set its **container path**:
-
-```yaml
-services:
-  server:
-    volumes:
-      - ./secrets/instance-certificate.json:/run/secrets/pinchana-instance-certificate.json:ro
-    environment:
-      PINCHANA_INSTANCE_CERTIFICATE_FILE: /run/secrets/pinchana-instance-certificate.json
-```
-
-Leave `PINCHANA_INSTANCE_CERTIFICATE` empty when using the file. The inline value takes precedence when both are set.
-
-## Issuance and renewal
-
-The Ed25519 private key stays offline, outside all public repositories and normal API hosts. Maintainers can use the API repository's signing tool after reviewing an instance:
-
-```sh
-node scripts/sign-instance-certificate.mjs \
-  /secure/pinchana-instance-private.pem \
-  https://api.example.com \
-  REPLACE_WITH_PUBLIC_TURNSTILE_SITE_KEY \
-  90
-```
-
-The final argument is validity in days. The signing tool supports 1 through 366 days.
-
-Issue a replacement before expiry, replace the installed envelope, and recreate `server`. Expired certificates are rejected; users must select the renewed instance again.
-
-## What the certificate proves
-
-It proves that the Pinchana project authorized a specific API origin and Turnstile configuration when the certificate was issued. It prevents a copied certificate from being valid on a different origin.
-
-It does **not** continuously prove that a third-party host still runs unmodified public code. Continuous software-state guarantees would require hardware-backed measured boot/remote attestation. Keep certificates short-lived and refuse renewal when an operator is no longer trusted.
+Renew the instance certificate before it expires. Keep the project signing key offline. [Certificate issuance, fields, and mounting details](https://github.com/Pinchana/pinchana-api/blob/main/docs/INSTANCE_TRUST.md)

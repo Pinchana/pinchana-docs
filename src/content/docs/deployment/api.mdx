@@ -1,154 +1,56 @@
 ---
-title: Deploy the API
-description: Production Pinchana API deployment with coherent image digests, Gluetun, browser authentication, reverse proxying, Shorts cookies, and optional DLP.
+title: Deploy the API in production
+description: Run a release-pinned gateway behind Gluetun and verify it before exposing it.
 ---
 
-This is the production deployment path for the public Pinchana API stack. Use the development Compose file for local source work instead.
+Use a Linux host with Docker, the Compose plugin, Git, Python 3, and VPN service credentials. For local experiments, start with the [development stack](/self-hosting/quickstart/).
 
-## Host requirements
-
-- Linux host with Docker Engine and Compose plugin.
-- Enough disk for the shared media cache and, if enabled, temporary DLP jobs.
-- A provider WireGuard key for Gluetun.
-- HTTPS reverse proxy/DNS for the public gateway origin.
-- Firewall rules that keep scraper/control/DLP internal ports away from untrusted networks.
-
-## Clone and configure
+## 1. Create the environment
 
 ```sh
-git clone --recurse-submodules https://github.com/Pinchana/pinchana-api.git
+git clone https://github.com/Pinchana/pinchana-api.git
 cd pinchana-api
 cp .env.example .env
 chmod 600 .env
 ```
 
-Replace placeholder production credentials at minimum:
+Generate a different random value for each key with `openssl rand -hex 32`. Add a machine key, a Gluetun control key, and your provider settings to `.env`.
+
+For a NordVPN OpenVPN deployment, use the service credentials from Nord Account's **Manual setup** page.
 
 ```dotenv
-WIREGUARD_PRIVATE_KEY=REPLACE_WITH_PROVIDER_KEY
-GLUETUN_API_KEY=REPLACE_WITH_RANDOM_CONTROL_KEY
-PINCHANA_API_KEYS={"operator":"REPLACE_WITH_LONG_RANDOM_MACHINE_KEY"}
-```
-
-Add Spotify credentials if that module is enabled for real use.
-
-## Pin released images
-
-Resolve the newest coherent API release before first startup and on later upgrades:
-
-```sh
-python scripts/update_rolling.py --env-file .env --dry-run
-python scripts/update_rolling.py --env-file .env
-```
-
-This replaces the mutable discovery tags in `.env` with exact repository digests only after all selected services resolve to the same released CalVer.
-
-If DLP should be deployed/updated too:
-
-```sh
-python scripts/update_rolling.py --env-file .env --dlp --dry-run
-python scripts/update_rolling.py --env-file .env --dlp
-```
-
-Do not mix independently chosen scraper image versions in production.
-
-## Start
-
-```sh
-docker compose --env-file .env config --quiet
-docker compose --env-file .env up --detach
-docker compose --env-file .env ps
-```
-
-Health check:
-
-```sh
-curl --fail-with-body --silent --show-error http://127.0.0.1:8080/health
-```
-
-## Networking
-
-The gateway and normal scraper services share Gluetun's network namespace. Service containers do not publish independent `ports:` blocks; the host mappings live on Gluetun.
-
-Even if operational host mappings for module ports exist, expose only gateway port `8080` through the public reverse proxy. Keep module ports `8081`–`8089` and Gluetun control `8000` firewalled from the Internet.
-
-Example public routing:
-
-```text
-https://api.example.com -> 127.0.0.1:8080
-```
-
-Terminate TLS at your reverse proxy and preserve normal HTTP range/request headers for media streaming.
-
-## Browser/Web configuration
-
-If a Pinchana Web deployment will use this API, configure the API's browser verifier:
-
-```dotenv
-TURNSTILE_SECRET_KEY=REPLACE_WITH_PRIVATE_TURNSTILE_SECRET
-TURNSTILE_EXPECTED_HOSTNAME=pinchana.example.com
-TURNSTILE_EXPECTED_ACTION=turnstile-spin-v1
-TURNSTILE_SESSION_SECRET=REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS
-```
-
-The corresponding public Turnstile site key belongs on the Web deployment.
-
-A self-hosted Web server using this API as its configured default origin does not require an instance certificate. A certificate is needed when this API should be accepted as a **custom instance** by a Web deployment that enforces project-issued instance trust.
-
-## Shorts cookies
-
-The Shorts service can consume cookie files from:
-
-```dotenv
-SHORTS_COOKIES_DIR=./secrets/yt-cookies
-```
-
-Production Compose mounts that directory read-only to `/run/pinchana-cookies`.
-
-For rootful Docker with the current image:
-
-```sh
-sudo install -d -o root -g root -m 0700 secrets/yt-cookies
-sudo chown root:root secrets/yt-cookies/cookies.txt
-sudo chmod 0600 secrets/yt-cookies/cookies.txt
-```
-
-Use the Docker host user instead for rootless Docker. Never store cookie files in Git or backups that are not designed for secrets.
-
-## DLP deployment
-
-DLP services are an optional Compose profile and should remain disabled publicly while infrastructure is prepared:
-
-```dotenv
+PINCHANA_API_KEYS={"automation":"REPLACE_WITH_RANDOM_MACHINE_KEY"}
+GLUETUN_API_KEY=REPLACE_WITH_DIFFERENT_RANDOM_KEY
+VPN_SERVICE_PROVIDER=nordvpn
+VPN_TYPE=openvpn
+OPENVPN_PROTOCOL=tcp
+OPENVPN_USER=REPLACE_WITH_OPENVPN_SERVICE_USERNAME
+OPENVPN_PASSWORD=REPLACE_WITH_OPENVPN_SERVICE_PASSWORD
 DLP_ENABLED=false
 ```
 
-Use the production preflight and canary from [DLP operations and security](/dlp/operations/). Redis, DLP API, orchestrator, worker control paths, and the DLP worker network must remain internal.
+If your provider supports manual WireGuard provisioning, use `VPN_TYPE=wireguard` and set `WIREGUARD_PRIVATE_KEY`. [Configuration reference](/self-hosting/api-environment/)
 
-The job root defaults to `/srv/pinchana-dlp/jobs` and is temporary, not backup data.
-
-## Updates
-
-Routine application update:
+## 2. Pin and start
 
 ```sh
-python scripts/update_rolling.py --env-file .env --dry-run
-python scripts/update_rolling.py --env-file .env
-docker compose --env-file .env up --detach
+python3 scripts/update_rolling.py --env-file .env
+docker compose --env-file .env config --quiet
+docker compose --env-file .env up --detach --wait
+curl --fail-with-body http://localhost:8080/health
 ```
 
-If changed environment variables must be applied to one service, recreate that service explicitly. For Gluetun, use Compose recreation rather than `docker restart`:
+The rolling updater writes image digests. The gateway listens on port `8080` through Gluetun by default. Expect the health response to show the loaded scraper modules.
 
-```sh
-docker compose --env-file .env up --detach --force-recreate gluetun
-```
+## 3. Expose the gateway
 
-## Data worth preserving
+Put an HTTPS reverse proxy in front of the gateway's host port and verify `/health` from your API origin. Use the firewall or your private network to limit direct gateway access. Keep Gluetun's control port on loopback.
 
-Treat these differently:
+Send a test request with your machine key. [First API request](/api/quickstart/)
 
-- `.env` and mounted secrets — critical secret configuration; back up securely if your operational policy requires it.
-- `scraper-cache` — disposable working cache, not authoritative data.
-- mobile session SQLite — persistent state only if you actively use mobile installation grants.
-- DLP job directories/Redis — temporary and intentionally not backed up.
-- instance certificate envelope — public certificate material, but protect the operational file from accidental modification; never deploy its signing private key.
+## Add optional features
+
+- Use a [signed instance certificate](/web/custom-instances/) and configure [browser verification](/api/browser-flow/) to connect the official Web app to an approved custom instance.
+- Set `SHORTS_COOKIES_DIR` to a private directory of Netscape-format cookies if your authorized Shorts or group-upload workflow needs them. The gateway mounts the directory read-only.
+- Follow [DLP operations](/dlp/operations/) to enable full YouTube downloads.
+- See [Operations](/self-hosting/operations/) for rolling upgrades and scheduled stable updates.

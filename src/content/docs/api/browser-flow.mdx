@@ -1,59 +1,18 @@
 ---
-title: Browser flow
-description: How Pinchana Web establishes a browser session and uses the API without exposing machine credentials.
+title: Browser verification flow
+description: Follow a browser request from Turnstile verification to media delivery.
 ---
 
-The browser flow is isolated from machine API-key authentication. Pinchana Web uses Cloudflare Turnstile plus a signed API browser session and keeps the bearer token in an HttpOnly cookie on the Web origin.
+1. A visitor completes the Turnstile widget in Pinchana Web.
+2. The Web backend sends the one-use token to `POST /web/verify` on the configured API.
+3. The gateway verifies the token with Cloudflare and issues a bearer session. The Web backend stores it in an HttpOnly cookie.
+4. The browser calls the same-origin `/api/scrape` route. The Web backend forwards the signed session to `POST /v1/web/scrape`.
+5. The browser fetches the result's media through same-origin `/api/media/…`. The Web backend calls the gateway's `/web/media/…` routes with the session.
 
-## Default instance flow
+The caller uses the same browser session for [playlist ZIPs](/api/playlists/) and [private YouTube jobs](/api/private-downloads-dlp/). Session expiry requires fresh verification.
 
-1. Web server reads server-only `PINCHANA_API_URL`.
-2. Browser calls same-origin `GET /api/instance` to obtain browser-safe instance metadata and the public Turnstile site key.
-3. Browser calls `GET /api/session`.
-4. The BFF forwards an existing HttpOnly session token to API `GET /web/session`.
-5. If the session is absent/invalid, Web renders Turnstile with action `turnstile-spin-v1`.
-6. Browser posts the one-use Turnstile token to same-origin `POST /api/verify`.
-7. BFF forwards it to API `POST /web/verify`.
-8. API calls Cloudflare Siteverify with `TURNSTILE_SECRET_KEY`, checks `TURNSTILE_EXPECTED_HOSTNAME` and `TURNSTILE_EXPECTED_ACTION`, and signs a browser session using `TURNSTILE_SESSION_SECRET`.
-9. Web stores that access token in `pinchana_web_session` as an HttpOnly cookie.
-10. The form unlocks.
+## Diagnose a failed session
 
-Browser JavaScript never receives the API machine key or the signed bearer token value.
+Start with the Web origin where the user verified. Check that the API's `TURNSTILE_EXPECTED_HOSTNAME` is that Web hostname and that `TURNSTILE_EXPECTED_ACTION` matches `turnstile-spin-v1`. The API's private widget secret must match the site's public key.
 
-## Scrape flow
-
-After verification:
-
-1. Browser posts `{url}` to Web `POST /api/scrape`.
-2. Web validates the URL and calls API `POST /v1/web/scrape` with the signed bearer token.
-3. API routes the URL through the same normal module selection used by `/v1/scrape`.
-4. API returns the normalized v1 `{data, meta}` response with protected `/web/media/...` URLs.
-5. Web rewrites those media paths to same-origin `/api/media/...`.
-6. Browser previews/downloads the media through the Web proxy.
-
-The legacy API `/web/scrape` exists for compatibility but is not the current Web contract.
-
-## Custom instance flow
-
-A custom API adds a certificate verification step before Turnstile:
-
-1. Browser fetches the entered origin's public `/web/identity` certificate.
-2. Web server verifies the Ed25519 signature with `PINCHANA_INSTANCE_PUBLIC_KEY`.
-3. Web validates that the certificate's exact origin and time bounds are valid.
-4. The certified public Turnstile site key becomes the widget key for that selected instance.
-5. Web stores the verified certificate in an HttpOnly instance cookie and clears any old session.
-6. Normal Turnstile/session establishment repeats against the new API.
-
-This prevents arbitrary origins from being selected through client-side settings.
-
-## Capabilities and DLP
-
-Once the session is verified, Web calls same-origin `/api/capabilities`, which proxies API `/web/capabilities`.
-
-If the API advertises DLP protocol v2 as healthy, ordinary YouTube URLs can use the separate DLP job flow. Cookie Vault plaintext, when selected, is encrypted in the browser to the allocated worker and is not decrypted by the Web BFF or gateway.
-
-## Session expiry
-
-The Web session expires according to API-issued expiry. When it becomes invalid, `GET /api/session` returns an unauthorized state and the UI returns to the Turnstile gate.
-
-Switching API instances also clears the current session even if it has not expired, because a session issued by one origin must not be silently reused against another.
+The official Web client requires an [instance certificate](/web/custom-instances/) for a custom API. Use the [Web architecture reference](/web/architecture-auth/) for the full backend boundary.

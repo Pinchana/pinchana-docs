@@ -1,97 +1,21 @@
 ---
 title: Settings and browser storage
-description: Current Web defaults, persistent preferences, privacy choices, cookies, Cookie Vault, locale storage, and diagnostics.
+description: Understand download preferences, saved sessions, and Cookie Vault storage.
 ---
 
-Pinchana Web keeps ordinary UI/download preferences in browser local storage and keeps authentication/custom-instance state in HttpOnly cookies.
+Use **Settings** to control how Pinchana prepares and saves downloads. New browser installations wait for you to select **Download**, and Twitter/X looping posts stay as video unless you enable GIF conversion. Saved preferences persist in the current browser.
 
-## Current defaults
+The Web app shows YouTube options supported by the connected API. If a saved option disappears after an instance change, select one the new instance supports.
 
-The current client initializes these settings before applying any saved preferences:
+## What the browser stores
 
-| Setting | Default |
+| Storage | Purpose |
 | --- | --- |
-| Save automatically after processing | On |
-| ZIP multiple files | On |
-| Filename style | Pretty |
-| Decorative paws | On |
-| Reduce motion | Off |
-| Convert Twitter/X looping video to GIF when saving | On |
-| Preferred download mode | Media |
-| YouTube video quality | 1080p |
-| YouTube codec | H.264 |
-| YouTube container | MP4 |
-| YouTube audio format | MP3 |
-| YouTube audio bitrate | 128 kb/s |
-| Prefer better YouTube audio | Off |
-| Dubbed track | Original |
-| Embedded subtitle | None |
-| Anonymous performance monitoring | Off |
+| Local storage | Download style, interface choices, and privacy preferences. |
+| Web session cookie | Signed session used for scrape, media, and job requests. |
+| Instance and locale cookies | Verified API selection and chosen language. |
+| IndexedDB | Cookie Vault encrypted profiles, if you add them. |
 
-DLP capability data can remove unsupported quality/codec/container/audio options from the UI. A saved value that is not advertised by the selected API falls back to an available choice.
+Cookie Vault encrypts its contents with AES-256-GCM and derives its key from your passphrase. Browser storage holds the encrypted vault. Select a profile explicitly when you want a private YouTube download to use it. [Private downloads](/api/private-downloads-dlp/)
 
-The normal settings object is stored under `pinchana-settings` and currently contains:
-
-```json
-{
-  "autoSave": true,
-  "zipMultiple": true,
-  "filenameStyle": "pretty",
-  "pawsEnabled": true,
-  "reduceMotion": false,
-  "convertTwitterGifs": true,
-  "downloadMode": "media",
-  "dlpQuality": "1080p",
-  "dlpCodec": "h264",
-  "dlpContainer": "mp4",
-  "dlpAudioFormat": "mp3",
-  "dlpAudioBitrate": "128",
-  "preferBetterAudio": false,
-  "dubLanguage": "original",
-  "subtitleLanguage": "none"
-}
-```
-
-## Privacy preference
-
-Monitoring is a build-time deployment choice and a separate user preference.
-
-- If `SENTRY_MONITORING_ENABLED=false`, the Web build does not use a supplied DSN for monitoring.
-- If monitoring is enabled by the deployment, browser error reporting is sanitized.
-- Anonymous browser performance measurements require the visitor's explicit opt-in.
-
-The preference is stored as versioned JSON under `pinchana-privacy-preferences`. Its `anonymousAnalytics` value defaults to `false`. The old `pinchana_cookie_consent` key is removed when the new privacy preference is written.
-
-## Storage inventory
-
-| Name | Storage | Purpose |
-| --- | --- | --- |
-| `pinchana-settings` | local storage | UI and download preferences |
-| `pinchana-privacy-preferences` | local storage | Monitoring acknowledgement and anonymous performance opt-in |
-| `pinchana_web_session` | HttpOnly, SameSite=Strict cookie | Signed API browser-session token |
-| `pinchana_instance` | HttpOnly, SameSite=Strict cookie | Selected project-signed custom-instance certificate |
-| `pinchana_locale` | HttpOnly, SameSite=Lax cookie | Interface language |
-| Cookie Vault payload | IndexedDB | One encrypted vault containing profile labels, domains, and cookies |
-| `cf_clearance` | Cloudflare cookie, conditional | May exist when Cloudflare clearance/challenge features are enabled |
-
-Session/instance cookies use `Secure` in production. Changing the selected API instance clears the current browser session so verification is repeated against the correct API/Turnstile configuration.
-
-## Cookie Vault
-
-Cookie Vault is separate from `pinchana-settings`. It stores a single AES-256-GCM encrypted payload in IndexedDB. PBKDF2-SHA256 uses a device-calibrated iteration count with a 600,000-iteration minimum, and the derived key is not persisted.
-
-Profiles are selected explicitly. Plaintext cookie values are recovered only in browser memory when the unlocked vault is used for a DLP request, then encrypted again for that specific worker before leaving the browser.
-
-## Languages
-
-English (`en`) and Ukrainian (`uk`) are currently active interface languages. The server resolves locale from `pinchana_locale` first and `Accept-Language` second. English is the default.
-
-English and Ukrainian are also currently approved legal locales. Translation catalogs are ordinary JSON files in `messages/app` and `messages/legal`.
-
-## Diagnostics
-
-The About view shows the public Web revision, sanitized API build manifest, active service count, DLP capability state, session state, generic activity, and coarse device/browser information.
-
-The copy action intentionally excludes submitted URLs, media titles/metadata, Cookie Vault contents, custom API origins, secrets, IP addresses, and the full browser user agent.
-
-Clearing browser site data removes these preferences, sessions, selected instance state, locale choice, and Cookie Vault data. Files already saved through the browser download manager are unaffected.
+If the deployment offers anonymous performance monitoring, its browser preference is opt-in. **About & diagnostics** provides a sanitized report you can copy when reporting an issue. [Troubleshooting](/start/troubleshooting/)

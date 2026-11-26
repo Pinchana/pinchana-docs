@@ -1,38 +1,13 @@
 ---
-title: Pinchana
-description: Official documentation for Pinchana API and Pinchana Web.
-template: splash
-hero:
-  tagline: A modular media extraction API with a privacy-conscious browser client.
-  actions:
-    - text: Use Pinchana Web
-      link: /start/web-interface/
-      icon: right-arrow
-    - text: API quickstart
-      link: /api/quickstart/
-      icon: external
-      variant: minimal
+title: Pinchana documentation
+description: Download media in the browser, use the Python scrapers, or run your own API.
 ---
 
-Pinchana has two public product surfaces documented here:
+## Choose where to start
 
-- **Pinchana API** is the FastAPI gateway and modular extraction stack. It routes supported URLs to independent scraper services, normalizes results into the versioned `/v1/scrape` contract, protects cached media, and exposes isolated browser-session and private-download flows.
-- **Pinchana Web** is the official Next.js browser client. Browser code talks only to same-origin `/api/...` routes; its server-side backend-for-frontend communicates with Pinchana API, stores signed browser sessions in HttpOnly cookies, and keeps machine credentials out of the browser.
+- **[Use Pinchana Web](/start/web-interface/)** to paste a link and save media in your browser.
+- **[Install the Python scrapers](/start/python/)** to download files and read metadata from a script.
+- **[Make your first API request](/api/quickstart/)** if you already have an API URL and key.
+- **[Run the API](/self-hosting/quickstart/)** to start the gateway locally or set it up on your own server.
 
-The normal scrape pipeline currently covers TikTok, Instagram, YouTube Shorts, SoundCloud, YouTube Music, Spotify, Deezer, Threads, and Twitter/X. General YouTube and `youtu.be` downloads are handled separately by the optional browser-only **DLP protocol v2** stack when an API deployment advertises that capability.
-
-## Public projects
-
-- [Pinchana API](https://github.com/Pinchana/pinchana-api) — MIT licensed orchestration repository with public scraper/DLP submodules.
-- [Pinchana Web](https://github.com/Pinchana/pinchana-web) — AGPL-3.0-only official browser interface.
-- [Pinchana Docs](https://github.com/Pinchana/pinchana-docs) — this documentation site.
-
-## Public origins
-
-- Web: `https://pinchana.cc`
-- API: `https://api.pinchana.cc`
-- Docs: `https://docs.pinchana.cc`
-
-Self-hosters can run their own API and Web deployments. The official Web client accepts custom API origins only when the exact HTTPS origin has a valid, unexpired project-issued Ed25519 instance certificate.
-
-Start with [Using Pinchana Web](/start/web-interface/) if you just want to download media, or [API quickstart](/api/quickstart/) if you are integrating or self-hosting the gateway.
+Look up a site or link type in [Supported platforms](/start/platforms/). If a download is already failing, start with [Troubleshooting](/start/troubleshooting/).

@@ -1,0 +1,12 @@
+{
+	"pages": [
+		"index",
+		"start",
+		"api",
+		"self-hosting",
+		"dlp",
+		"web",
+		"deployment",
+		"translating"
+	]
+}

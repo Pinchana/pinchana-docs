@@ -1,43 +1,26 @@
 # Pinchana Docs
 
-Documentation for the public Pinchana API and Pinchana Web projects. The site is built with Astro Starlight and published at <https://docs.pinchana.cc>.
+Public documentation for [Pinchana API](https://github.com/Pinchana/pinchana-api) and [Pinchana Web](https://github.com/Pinchana/pinchana-web). This repository builds static files with Astro and Fumadocs' Neutral theme for [docs.pinchana.cc](https://docs.pinchana.cc).
 
-This repository intentionally does **not** document private or closed-source clients. Product documentation here is scoped to:
+## Run locally
 
-- [`Pinchana/pinchana-api`](https://github.com/Pinchana/pinchana-api) — the public gateway, scraper modules, DLP stack, deployment tooling, and release process.
-- [`Pinchana/pinchana-web`](https://github.com/Pinchana/pinchana-web) — the public Next.js browser client and its same-origin backend-for-frontend.
-
-## Local development
+Use Bun and Node.js 22.23.4 or newer.
 
 ```sh
 bun install --frozen-lockfile
-bun run dev
-bunx astro dev status
-bunx astro dev logs
-bunx astro dev stop
+bun run dev:foreground
 ```
 
-Use `bun run dev:foreground` when you need an attached Astro process.
+Open `http://localhost:4321`. Use `bun run dev` for Astro's background server, and `bunx astro dev stop` to stop it.
 
-## Validation
+## Edit and verify
+
+Write pages in `src/content/docs/`. Each page has a frontmatter title and description. Use the nearest `meta.json` to order pages in the sidebar. Verify API and Web examples against the public code and keep example credentials as placeholders.
 
 ```sh
 bun run check
 bun run build
+bun run preview
 ```
 
-The docs build is static and does not need a running API or Web deployment.
-
-## Authoring rules
-
-Documentation lives in `src/content/docs/`. Before documenting a route, option, environment variable, security boundary, or deployment command, verify the current implementation in the API or Web repository. Repository READMEs are useful summaries, but runtime code, Compose files, `.env.example`, tests, and operational scripts are the final source of truth.
-
-Never commit real API keys, Turnstile secrets, WireGuard keys, cookies, instance signing keys, DLP secrets, Spotify credentials, session tokens, or rendered Compose output containing interpolated secrets.
-
-Canonical public origins used in examples:
-
-- Web: `https://pinchana.cc`
-- API: `https://api.pinchana.cc`
-- Docs: `https://docs.pinchana.cc`
-
-When behavior differs between the normal scrape pipeline and browser-only DLP, document the distinction explicitly instead of describing DLP as a scraper module.
+The production export lives in `dist/`, including the local search index. Use [Build and serve these docs](src/content/docs/deployment/docs.mdx) to run it with Compose and Nginx.

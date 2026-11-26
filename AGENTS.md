@@ -8,14 +8,14 @@ This site documents the public `Pinchana/pinchana-api` and `Pinchana/pinchana-we
 
 Verify current behavior before editing:
 
-- API: `README.md`, `.env.example`, `docker-compose.yml`, `docker-compose.dev.yml`, `config/modules.yaml`, `docs/`, `scripts/`, and the current `pinchana-server` implementation/tests.
+- API: `README.md`, `.env.example`, `docker-compose.yml`, `docker-compose.dev.yml`, `docs/`, `scripts/`, and the current `pinchana-server` implementation/tests.
 - Web: `README.md`, `.env.example`, `docker-compose.yml`, `Dockerfile`, `app/api/`, settings/runtime code, and `messages/`/`i18n/`.
 
-Prefer current implementation and tests over older prose. Distinguish the normal `/v1/scrape` module pipeline from browser-only DLP.
+Prefer current implementation and tests over older prose. Document the regular `/v1/scrape`, playlist, and private download flows accurately.
 
 ## Site structure
 
-Content is under `src/content/docs/`. Keep user-facing pages concise and link to reference/operations pages rather than duplicating long setup procedures. Use lowercase kebab-case paths and one title supplied by frontmatter.
+Content is under `src/content/docs/`. Fumadocs reads sidebar titles and order from `meta.json`. Keep user-facing pages concise and link to reference and operations pages for detail. Use lowercase kebab-case paths and one title supplied by frontmatter.
 
 ## Commands
 

@@ -1,0 +1,10 @@
+{
+	"title": "Web reference",
+	"pages": [
+		"architecture-auth",
+		"settings-storage",
+		"media-pipeline",
+		"custom-instances",
+		"development"
+	]
+}

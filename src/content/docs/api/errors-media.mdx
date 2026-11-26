@@ -1,85 +1,35 @@
 ---
-title: Errors and media lifecycle
-description: API v1 errors, authentication failures, upstream/module failures, protected media, cache lifetime, and browser/DLP file behavior.
+title: Errors and cached files
+description: Interpret API v1 errors, handle retries, and fetch authenticated media.
 ---
 
-API v1 uses one stable error envelope:
+The HTTP status describes the class of failure. The API v1 error envelope provides a code and a retry hint for your client.
 
 ```json
 {
   "error": {
     "code": "unsupported_url",
-    "message": "Human-readable explanation",
-    "details": null
+    "message": "No scraper supports this URL",
+    "details": null,
+    "retryable": false
   }
 }
 ```
 
-Clients should branch on `error.code`, not parse `message`. `details` may be `null` or contain structured context. New clients should also tolerate error codes added by future modules.
+| Status | What to check |
+| --- | --- |
+| `400` or `422` | Check the request body, URL family, and supported options. |
+| `401` or `403` | Check the key or session and whether it can call this endpoint. |
+| `404` | Check whether the source or cached file still exists. |
+| `429` | Slow down. Use bounded backoff when the error is retryable. |
+| `502`, `503`, or `504` | Check the upstream platform, instance health, and retry hint. |
 
-## Common failure classes
+Use `error.code` in client logic. Use `error.message` to help a human diagnose the failure.
 
-### Request and routing errors
+## Fetch a returned asset
 
-A malformed URL, unsupported host/path, or URL that does not match an enabled module fails before a scraper result is returned. `unsupported_url` is a typical routing error code.
+Send the same credential type used for the scrape. Machine assets are under `/media/…`, browser assets are under `/web/media/…` at the gateway, and mobile clients use their matching media route.
 
-### Not found or unavailable content
+Keep downloaded files you want to retain. The gateway cache is bounded and entries can be removed by a sweep. If an asset returns `404` and the source still exists, run a new scrape before downloading again.
 
-A platform can report that a post, track, or account-bound asset no longer exists or cannot be resolved. `not_found` is the canonical class for content that the module can confidently identify as absent.
-
-Do not treat every upstream parsing failure as `not_found`: modules can fall back or surface a service/upstream failure when the content's existence is uncertain.
-
-### Authentication errors
-
-Machine routes reject missing/invalid `X-API-Key` values. Browser routes reject missing, invalid, or expired signed web-session bearer tokens. Those mechanisms are intentionally separate.
-
-### Upstream, restriction, and rate failures
-
-Platforms can throttle, geo-restrict, require authentication, change response formats, or return temporary service errors. A module may retry or use a documented fallback, but clients should still be prepared for retriable service/rate conditions.
-
-The human message is for diagnostics; application behavior should use the status and error code.
-
-## Protected media URLs
-
-A successful scrape does not make cached media public.
-
-- Machine `/v1/scrape` responses can contain protected `/media/...` paths. Fetch them with the same machine-key boundary.
-- Browser `/v1/web/scrape` responses use protected `/web/media/...` paths. Pinchana Web rewrites them to same-origin `/api/media/...` and its BFF forwards the browser session.
-
-Both media paths support the range behavior required for video/audio playback and resumable requests where the underlying file supports it.
-
-## Media dimensions
-
-The gateway probes cached image/video files to populate `dimensions: {width, height}`. A visual asset can legitimately have `dimensions: null` when the file cannot be inspected. Audio assets have no visual dimensions.
-
-Clients must not infer an error from missing dimensions.
-
-## Cache lifetime
-
-The shared scraper cache is working storage, not permanent object storage. Modules write files into the shared `scraper-cache` volume and the gateway serves them while present. Cache cleanup can remove old assets according to configured size/lifecycle behavior.
-
-If an integration needs durable storage, copy the authenticated asset into storage you control rather than retaining a Pinchana cache URL indefinitely.
-
-## Browser GIF conversion
-
-`POST /web/convert/gif` operates only on an authenticated file already present in the Pinchana cache. It has bounded FFmpeg limits and does not accept arbitrary remote URLs or uploads.
-
-That means a stale/removed cache asset cannot be converted later simply by replaying its old path.
-
-## DLP completed files
-
-DLP output is separate from the normal scraper cache. Each job gets temporary host storage and an ephemeral worker. Completed files are streamed through the owner-bound DLP route, and job directories expire according to DLP retention settings.
-
-Production defaults use a two-hour job lifetime. DLP storage is intentionally temporary and should not be backed up or synchronized.
-
-## Debugging order
-
-For a failed normal scrape:
-
-1. Confirm the request reached the gateway and authenticated successfully.
-2. Confirm the URL matches an enabled module.
-3. Inspect gateway/module logs without logging secrets or cookies.
-4. Check VPN/Gluetun health if the module depends on current egress.
-5. If scrape succeeds but file access fails, inspect the shared cache and media authentication separately.
-
-For a failed YouTube DLP job, use the DLP operations/preflight path instead of debugging it as a scraper module.
+Playlist ZIPs and private YouTube jobs have separate owner-bound download paths and expire independently. [Playlist downloads](/api/playlists/) · [Private downloads](/api/private-downloads-dlp/)

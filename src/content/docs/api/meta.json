@@ -1,0 +1,14 @@
+{
+	"title": "HTTP API",
+	"pages": [
+		"quickstart",
+		"authentication",
+		"endpoints",
+		"schemas",
+		"errors-media",
+		"browser-flow",
+		"playlists",
+		"private-downloads-dlp",
+		"architecture"
+	]
+}

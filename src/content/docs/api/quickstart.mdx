@@ -1,100 +1,43 @@
 ---
-title: API quickstart
-description: Clone Pinchana API, configure production images and credentials, start the stack, and call API v1.
+title: Make your first API request
+description: Send an authenticated scrape request and download a file from the result.
 ---
 
-Pinchana API is a parent orchestration repository with Git submodules. Clone it recursively.
+You need an API base URL and a machine key issued by that instance's operator. To get a local instance and key, follow [Run the API](/self-hosting/quickstart/).
+
+## 1. Check the instance
 
 ```sh
-git clone --recurse-submodules https://github.com/Pinchana/pinchana-api.git
-cd pinchana-api
-cp .env.example .env
-chmod 600 .env
+export PINCHANA_API_URL='http://localhost:8080'
+export PINCHANA_API_KEY='REPLACE_WITH_YOUR_MACHINE_KEY'
+
+curl --fail-with-body "$PINCHANA_API_URL/health"
 ```
 
-## Production minimum
+For an existing hosted instance, set `PINCHANA_API_URL` to its HTTPS origin. The health response lists the loaded modules.
 
-The production Compose stack routes scraper traffic through Gluetun. Configure a WireGuard key and at least one independently revocable machine API key:
+## 2. Scrape a public link
 
-```dotenv
-WIREGUARD_PRIVATE_KEY=REPLACE_WITH_PROVIDER_WIREGUARD_PRIVATE_KEY
-PINCHANA_API_KEYS={"automation":"REPLACE_WITH_LONG_RANDOM_MACHINE_KEY"}
-```
-
-Spotify additionally requires:
-
-```dotenv
-SPOTIFY_CLIENT_ID=REPLACE_WITH_CLIENT_ID
-SPOTIFY_CLIENT_SECRET=REPLACE_WITH_CLIENT_SECRET
-```
-
-If you are deploying Pinchana Web against this API, configure the separate Turnstile/browser-session values described in [Authentication](/api/authentication/).
-
-## Pin coherent release images
-
-Do not deploy a mixture of mutable `stable` tags. Resolve the newest coherent release and write immutable digests into `.env`:
+Replace `VIDEO_ID` with a public YouTube Shorts ID.
 
 ```sh
-python scripts/update_rolling.py --env-file .env --dry-run
-python scripts/update_rolling.py --env-file .env
-```
-
-The default updater advances the gateway and normal scraper images. Add `--dlp` only when the DLP profile should advance as part of the same release:
-
-```sh
-python scripts/update_rolling.py --env-file .env --dlp --dry-run
-python scripts/update_rolling.py --env-file .env --dlp
-```
-
-## Start the API
-
-```sh
-docker compose --env-file .env config --quiet
-docker compose --env-file .env up --detach
-docker compose --env-file .env ps
-```
-
-Check the gateway:
-
-```sh
-curl --fail-with-body --silent --show-error http://127.0.0.1:8080/health
-```
-
-## Call API v1
-
-```sh
-curl --fail-with-body --silent --show-error \
-  --request POST http://127.0.0.1:8080/v1/scrape \
+curl --fail-with-body "$PINCHANA_API_URL/v1/scrape" \
+  --header "X-API-Key: $PINCHANA_API_KEY" \
   --header 'Content-Type: application/json' \
-  --header 'X-API-Key: REPLACE_WITH_MACHINE_KEY' \
-  --data '{"url":"https://www.instagram.com/p/REPLACE_WITH_PUBLIC_SHORTCODE/"}'
+  --data '{"url":"https://www.youtube.com/shorts/VIDEO_ID"}' \
+  --output result.json
 ```
 
-A successful response uses the normalized shape:
+Read `data.content` for metadata and `data.media` for the ordered media list. See [Response schemas](/api/schemas/) for field definitions.
 
-```json
-{
-  "data": {
-    "id": "...",
-    "source": {"platform": "instagram", "url": "https://...", "application": null},
-    "content": {"title": null, "text": "...", "html": null, "published_at": null},
-    "author": {"name": "...", "username": "..."},
-    "media": []
-  },
-  "meta": {"api_version": "1"}
-}
-```
+## 3. Download an asset
 
-The API can add optional `music`, `engagement`, `safety`, and `link` metadata. Downloadable assets are always represented in the ordered `data.media` list.
-
-## Development stack
-
-For local source development without production VPN credentials:
+Take a URL from `data.media[].url`. Resolve a relative path against the API origin and send the same machine key to that origin.
 
 ```sh
-docker compose --env-file .env -f docker-compose.dev.yml up --detach --build
+curl --fail-with-body "$PINCHANA_API_URL/media/PLATFORM/POST_ID/FILENAME" \
+  --header "X-API-Key: $PINCHANA_API_KEY" \
+  --output downloaded-file
 ```
 
-The development Compose file uses normal bridge networking and direct service ports instead of sharing Gluetun's namespace.
-
-Next: [Authentication](/api/authentication/), [Endpoint reference](/api/endpoints/), and [Schemas](/api/schemas/).
+Avoid embedding a machine key in browser JavaScript. See [Authentication](/api/authentication/) for browser sessions and [Errors and cached files](/api/errors-media/) for failures.

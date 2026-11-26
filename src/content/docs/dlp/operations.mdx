@@ -1,141 +1,59 @@
 ---
-title: DLP operations and security
-description: Safe production rollout, immutable images, secrets, job storage, preflight, canary, enablement, monitoring, and rollback.
+title: Deploy private downloads
+description: Set up DLP on a running API host, validate it, and turn on full YouTube downloads.
 ---
 
-DLP should be rolled out in two phases: bring up and verify the internal infrastructure while `DLP_ENABLED=false`, then advertise protocol v2 only after a canary succeeds.
+Start with a working [production API](/deployment/api/). DLP adds an internal API, an orchestrator, Redis, a dedicated VPN, and disposable workers. Keep `DLP_ENABLED=false` until the preflight and a canary download pass.
 
-## 1. Pin a coherent release
-
-On the API host, include DLP in the rolling update so the gateway and the three DLP images resolve to one released CalVer and are written as immutable digests:
+## 1. Pin the images
 
 ```sh
-python scripts/update_rolling.py --env-file .env --dlp --dry-run
-python scripts/update_rolling.py --env-file .env --dlp
+python3 scripts/update_rolling.py --env-file .env --dlp
 ```
 
-`--dlp` is required to update `DLP_API_IMAGE`, `DLP_ORCHESTRATOR_IMAGE`, and `DLP_WORKER_IMAGE`. The updater intentionally leaves `DLP_VPN_IMAGE` alone.
+The updater pins the gateway and the three DLP images to one release. The worker image is started on demand.
 
-Do not deploy `latest` DLP images in production.
+## 2. Configure secrets and temporary storage
 
-## 2. Generate independent secrets
+Set distinct random values of at least 32 characters for `DLP_GATEWAY_TOKEN`, `DLP_OWNER_SECRET`, and `DLP_REDIS_PASSWORD`. Keep your production VPN settings in place.
 
-Use three different random values of at least 32 characters:
-
-```dotenv
-DLP_ENABLED=false
-DLP_GATEWAY_TOKEN=REPLACE_WITH_RANDOM_SERVICE_SECRET
-DLP_OWNER_SECRET=REPLACE_WITH_DIFFERENT_RANDOM_SECRET
-DLP_REDIS_PASSWORD=REPLACE_WITH_DIFFERENT_RANDOM_REDIS_SECRET
-```
-
-Do not reuse the Turnstile signer, mobile signer, a machine API key, or the WireGuard key.
-
-## 3. Prepare temporary job storage
-
-The default host root is `/srv/pinchana-dlp/jobs`. It must not be a symlink or world-writable:
+If you use the default `DLP_HOST_JOBS_DIR`, prepare it on the Docker host.
 
 ```sh
 sudo install -d -o root -g root -m 0711 /srv/pinchana-dlp/jobs
 ```
 
-The orchestrator creates per-job directories for UID/GID `10001` with mode `0700`. DLP output is temporary; do not back up, mirror, or synchronize this directory.
+Use a private directory on a disk with enough temporary space for the configured limits. Exclude job data and Redis from persistent backups.
 
-## 4. Run infrastructure preflight
+## 3. Run preflight and start the internal services
 
 ```sh
 docker compose --env-file .env --profile dlp pull dlp-redis dlp-vpn
-python scripts/dlp-prod-preflight.py --env-file .env --phase infra
-```
-
-The preflight is designed to reject unsafe production state such as placeholder/reused secrets, mutable application tags, unsafe job-directory permissions, missing images, published internal DLP ports, incorrect worker networking, direct DNS escape, excess Docker-socket exposure, and a prematurely enabled public flag.
-
-Fix preflight failures instead of bypassing the script.
-
-## 5. Start internal services with DLP disabled
-
-```sh
+python3 scripts/dlp-prod-preflight.py --env-file .env --phase infra
 docker compose --env-file .env --profile dlp up --detach \
   dlp-redis dlp-vpn dlp-api dlp-orchestrator
-
 docker compose --env-file .env --profile dlp ps
-docker compose --env-file .env --profile dlp logs --tail=100 \
-  dlp-api dlp-orchestrator dlp-vpn
 ```
 
-Redis, VPN, DLP API, and orchestrator must be healthy. No job worker should exist before an allocation:
+Check that all four services are healthy. The gateway should still report DLP as unavailable while the feature flag is false. Keep DLP, Redis, and worker networking internal. The orchestrator is the only DLP service that needs the Docker socket.
 
-```sh
-docker ps --filter label=pinchana.dlp.job
-```
+## 4. Canary and enable
 
-Keep internal Redis/orchestrator/worker networks inaccessible from the public host interface.
+Use a private canary instance with the same images and networking. Test a job without cookies and, if supported by your integration, a job with explicitly selected account cookies. Check that the worker is removed, its temporary directory expires, and logs contain no credential material.
 
-## 6. Canary
-
-Use a non-public canary deployment with the same images/networking for:
-
-- one anonymous YouTube download;
-- one download using an explicitly selected Cookie Vault profile.
-
-Verify that:
-
-- the worker is removed;
-- the temporary job directory expires;
-- download limits and range streaming work;
-- no plaintext cookie marker appears in Web/gateway/DLP API/Redis/orchestrator logs;
-- worker traffic exits through the DLP VPN.
-
-## 7. Enable capability advertisement
-
-After the canary succeeds, change only:
-
-```dotenv
-DLP_ENABLED=true
-```
-
-Then recreate the gateway and run the enable-phase preflight:
+Set `DLP_ENABLED=true` in `.env` after the canary succeeds.
 
 ```sh
 docker compose --env-file .env up --detach --no-deps --force-recreate server
-python scripts/dlp-prod-preflight.py --env-file .env --phase enable
+python3 scripts/dlp-prod-preflight.py --env-file .env --phase enable
 ```
 
-Through a verified Pinchana Web session, `/web/capabilities` should now advertise `available: true` and `protocol: 2`. Repeat an anonymous production smoke download before considering rollout complete.
+Verify that the appropriate authenticated capability route reports protocol `2` and availability, then smoke-test a public YouTube video. [DLP routes](/api/private-downloads-dlp/)
 
-## Monitoring
+## Roll back
 
-Watch at least:
+Set `DLP_ENABLED=false` and recreate `server` to stop advertising DLP. Allow jobs to finish or expire before stopping the internal services. Check for live workers with `docker ps --filter label=pinchana.dlp.job`.
 
-- allocation latency;
-- active-job count;
-- job duration and failure rate;
-- final output bytes;
-- Redis health;
-- DLP VPN health;
-- host free disk space/inodes;
-- orphaned `pinchana.dlp.job` containers;
-- stale job directories.
+For an existing healthy DLP installation, configure the [automatic stable updater](/self-hosting/operations/#automate-stable-updates) to deploy future gateway and DLP updates together.
 
-Never log request bodies containing cookie envelopes, authorization/service tokens, decrypted cookies, or sensitive yt-dlp headers.
-
-## Rollback
-
-Disable capability first:
-
-```dotenv
-DLP_ENABLED=false
-```
-
-```sh
-docker compose --env-file .env up --detach --no-deps --force-recreate server
-```
-
-This stops new Web clients from receiving DLP availability without touching normal scraper modules. Let active jobs finish/expire, then stop infrastructure if required:
-
-```sh
-docker compose --env-file .env --profile dlp stop \
-  dlp-orchestrator dlp-api dlp-vpn dlp-redis
-```
-
-Do not remove the job root until no labeled worker containers remain. There is no Redis/job-data backup to preserve.
+[Upstream rollout checklist](https://github.com/Pinchana/pinchana-api/blob/main/docs/DLP_PRODUCTION_ROLLOUT.md)

@@ -1,185 +1,35 @@
 ---
-title: API environment reference
-description: Production VPN, authentication, images, DLP, instance certificates, ports, module behavior, Shorts cookies, and music credentials.
+title: API environment settings
+description: Find the settings you need for authentication, VPN, images, cookies, and private downloads.
 ---
 
-`Pinchana/pinchana-api/.env.example` is the canonical environment template. This page groups the important settings by responsibility; copy the current example instead of reconstructing a `.env` from this page.
+Start from the API repository's current [`.env.example`](https://github.com/Pinchana/pinchana-api/blob/main/.env.example). Keep your own `.env` private and use it for the Compose commands in the deployment guides.
 
-## Core production VPN and machine auth
+## Gateway and VPN
 
-| Variable | Typical/default | Purpose |
-| --- | --- | --- |
-| `WIREGUARD_PRIVATE_KEY` | required in production Compose | WireGuard/NordLynx private key used by Gluetun |
-| `GLUETUN_API_KEY` | placeholder default exists | Protects the Gluetun control API; replace it |
-| `SERVER_COUNTRIES` | `Netherlands,United States` | Preferred VPN server countries |
-| `PINCHANA_API_KEYS` | JSON object | Independently revocable machine API keys |
+| Setting | When to set it |
+| --- | --- |
+| `PINCHANA_API_KEYS` | Always for machine clients. JSON object with one random key per named client. |
+| `API_HOST_PORT` | Change the gateway's host port from the default `8080`. |
+| `VPN_SERVICE_PROVIDER` and `VPN_TYPE` | Choose the production Gluetun provider and protocol. |
+| `OPENVPN_USER`, `OPENVPN_PASSWORD`, `OPENVPN_PROTOCOL` | Configure OpenVPN service credentials and transport. |
+| `WIREGUARD_PRIVATE_KEY` | Configure a provider with supported manual WireGuard provisioning. |
+| `GLUETUN_API_KEY` | Set a separate random key for Gluetun's internal controls. |
+| `SERVER_COUNTRIES` | Set preferred VPN locations as a comma-separated list. |
+| `GLUETUN_CONTROL_BIND_ADDRESS` | Keep the host-side control endpoint on loopback. |
 
-The development Compose stack does not require production VPN credentials.
+## Browser sessions and custom origins
 
-## Browser authentication
+Set `TURNSTILE_SECRET_KEY`, `TURNSTILE_EXPECTED_HOSTNAME`, `TURNSTILE_EXPECTED_ACTION`, and `TURNSTILE_SESSION_SECRET` when serving Web sessions. If the official Web app will use your custom instance, install the signed certificate with `PINCHANA_INSTANCE_CERTIFICATE` or `PINCHANA_INSTANCE_CERTIFICATE_FILE`. [Browser flow](/api/browser-flow/) · [Custom instances](/web/custom-instances/)
 
-| Variable | Default/example | Purpose |
-| --- | --- | --- |
-| `TURNSTILE_SECRET_KEY` | required for Web | Private Cloudflare Siteverify secret |
-| `TURNSTILE_EXPECTED_HOSTNAME` | deployment-specific | Final Pinchana Web hostname |
-| `TURNSTILE_EXPECTED_ACTION` | `turnstile-spin-v1` | Expected widget action |
-| `TURNSTILE_SESSION_SECRET` | required | Signs browser-session tokens; use 32+ random chars |
-| `TURNSTILE_SESSION_MAX_AGE` | `43200` | Browser session lifetime in seconds |
+## Storage and platform options
 
-The public Turnstile **site key** belongs in Pinchana Web, not in this private API secret group.
+| Setting | Purpose |
+| --- | --- |
+| `CACHE_MAX_SIZE_GB` | Bound the shared media cache. |
+| `SHORTS_COOKIES_DIR` | Host directory of Netscape cookie files for the Shorts and YouTube group scrapers. |
+| `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` | Spotify credentials, if needed by your workflow. |
+| `SERVER_IMAGE` and `GLUETUN_IMAGE` | Production image references written by the rolling updater. |
+| `DLP_ENABLED`, `DLP_*_IMAGE`, and `DLP_HOST_JOBS_DIR` | Enable and configure the DLP profile after its preflight and canary. |
 
-## Mobile installation sessions
-
-These routes are not used by Pinchana Web, but the gateway exposes optional native-client installation grants.
-
-Important defaults:
-
-```dotenv
-MOBILE_AUTH_MODE=guest
-MOBILE_AUTH_REQUIRED=false
-MOBILE_ACCESS_TOKEN_MAX_AGE=900
-MOBILE_REFRESH_TOKEN_MAX_AGE=2592000
-MOBILE_CHALLENGE_TTL=120
-MOBILE_CHALLENGE_RATE_WINDOW=600
-MOBILE_CHALLENGE_RATE_LIMIT=10
-MOBILE_TRUST_PROXY_HEADERS=false
-MOBILE_GUEST_SCOPES=mobile:scrape,mobile:media,mobile:capabilities
-```
-
-`MOBILE_SESSION_SECRET` must be independent from every other signer/credential. Leave attestation URL/token empty unless an attestation verifier is actually deployed.
-
-## Rolling application images
-
-Normal API images use variables such as:
-
-- `SERVER_IMAGE`
-- `TIKTOK_IMAGE`
-- `INSTAGRAM_IMAGE`
-- `SHORTS_IMAGE`
-- `SOUNDCLOUD_IMAGE`
-- `YTMUSIC_IMAGE`
-- `SPOTIFY_IMAGE`
-- `DEEZER_IMAGE`
-- `THREADS_IMAGE`
-- `TWITTER_IMAGE`
-
-The example starts with `:stable` discovery tags. Production should immediately run:
-
-```sh
-python scripts/update_rolling.py --env-file .env
-```
-
-The updater replaces the mutable discovery values with immutable digests from one coherent release. Do not hand-edit each service to unrelated image versions.
-
-## DLP
-
-DLP is disabled by default:
-
-```dotenv
-DLP_ENABLED=false
-```
-
-Important variables:
-
-| Variable | Current default/example | Purpose |
-| --- | --- | --- |
-| `DLP_GATEWAY_TOKEN` | replace | Internal gateway → DLP API credential |
-| `DLP_OWNER_SECRET` | replace | Derives opaque job-owner identities |
-| `DLP_REDIS_PASSWORD` | replace | Internal Redis auth |
-| `DLP_HOST_JOBS_DIR` | `/srv/pinchana-dlp/jobs` | Temporary host job storage |
-| `DLP_DOH_URL` | Cloudflare DNS-over-HTTPS | DLP resolver path |
-| `DLP_WORKER_IMAGE` | `:stable` initially | Worker image; pin via updater |
-| `DLP_API_IMAGE` | `:stable` initially | DLP API image |
-| `DLP_ORCHESTRATOR_IMAGE` | `:stable` initially | Orchestrator image |
-| `DLP_VPN_IMAGE` | `qmcgaw/gluetun:v3.40.0` | Separate DLP VPN image |
-| `DLP_JOB_TTL_SECONDS` | `7200` | Job lifetime |
-| `DLP_KEY_TTL_SECONDS` | `300` | Allocation worker-key lifetime |
-| `DLP_MAX_ACTIVE_JOBS` | `3` | Concurrency limit |
-| `DLP_RATE_LIMIT_PER_MINUTE` | `10` | Allocation/submission abuse limit |
-| `DLP_EXECUTION_TIMEOUT_SECONDS` | `2700` | Worker execution timeout |
-| `DLP_MAX_OUTPUT_BYTES` | `8589934592` | 8 GiB final artifact limit |
-
-Use `scripts/update_rolling.py --dlp` and the DLP preflight before enabling the capability.
-
-## Instance certificate
-
-```dotenv
-PINCHANA_INSTANCE_CERTIFICATE=
-PINCHANA_INSTANCE_CERTIFICATE_FILE=
-```
-
-These expose a project-issued **public** certificate envelope from `/web/identity` so the official Web client can authorize this API as a custom instance. The signing private key must never be placed on the API host.
-
-If both are set, the inline certificate takes precedence. A file variable must point to the mounted container path.
-
-## Compose names and ports
-
-Default host ports:
-
-```text
-API 8080
-TikTok 8081
-Instagram 8082
-Shorts 8083
-SoundCloud 8084
-YouTube Music 8085
-Spotify 8086
-Deezer 8087
-Threads 8088
-Twitter/X 8089
-Gluetun control 8000
-```
-
-Production services share Gluetun's network namespace. The host mappings live on Gluetun; public reverse proxies should target only API 8080.
-
-Container names and host ports can be overridden with the corresponding `*_CONTAINER_NAME` and `*_HOST_PORT` variables.
-
-## Cache and module behavior
-
-Important shared values:
-
-```dotenv
-CACHE_MAX_SIZE_GB=10.0
-MEDIA_DOWNLOAD_CONCURRENCY=4
-YTDLP_CONCURRENCY=1
-VPN_ENABLED=true
-CONTAINER_MODE=false
-MODULES_CONFIG=./config/modules.yaml
-MODULE_NETWORK=container:gluetun
-```
-
-Production module endpoints default to `http://localhost:<port>` because all services share one network namespace. Development uses separate `DEV_MODULE_*_ENDPOINT` service-DNS values.
-
-TikTok has additional request pacing/retry/transcode/rotation controls in `.env.example`; use those current documented defaults rather than hard-coding custom sleeps in application code.
-
-## YouTube Shorts cookies
-
-```dotenv
-SHORTS_COOKIES_DIR=./secrets/yt-cookies
-YTDLP_COOKIES_DIR=/run/pinchana-cookies
-YTDLP_COOKIE_FILE=
-SHORTS_MAX_MB_PER_MINUTE=18.0
-```
-
-Production Compose mounts `SHORTS_COOKIES_DIR` read-only into `/run/pinchana-cookies`.
-
-For rootful Docker with the current root-running Shorts image, use a private root-owned directory/file (`0700` directory, `0600` cookie file). Rootless Docker should use the Docker host user instead.
-
-`YTDLP_COOKIE_FILE` is an optional direct-run single-file fallback when no directory is configured.
-
-## Spotify
-
-```dotenv
-SPOTIFY_CLIENT_ID=
-SPOTIFY_CLIENT_SECRET=
-```
-
-These are required for the Spotify module. Keep them server-side.
-
-## Protect `.env`
-
-```sh
-chmod 600 .env
-```
-
-Never commit `.env`, cookies, certificates containing private material, WireGuard keys, API keys, Turnstile secrets, DLP secrets, or Spotify credentials.
+Use the individual [scraper READMEs](https://github.com/Pinchana/pinchana-api/tree/main/scrapers) for platform-specific options. [DLP operations](/dlp/operations/) covers the private download secrets and limits.

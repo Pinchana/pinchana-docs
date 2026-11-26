@@ -1,0 +1,28 @@
+---
+title: Playlist downloads
+description: Prepare ordered ZIPs from a public collection or a list of supported links.
+---
+
+Choose playlist mode in [Pinchana Web](https://pinchana.cc). Paste a supported public playlist or album, or paste one individual link per line. Use **Prepare** and save the ZIP when the job is ready.
+
+Collection support includes compatible YouTube, YouTube Music, SoundCloud, TikTok, Spotify, and Deezer links. When a collection's listing is private or a collection URL is unsupported, try its individual public media links. Each accepted item must use a supported HTTPS URL.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Items | Up to 100 |
+| Media per archive | Up to 2 GiB |
+| Ready archive lifetime | 15 minutes |
+
+One job makes one ordered ZIP. The same Web session owns the job and the file. This flow uses the gateway's regular scrapers. It works with DLP disabled and does not use a Cookie Vault profile.
+
+## Gateway routes
+
+| Route | Purpose |
+| --- | --- |
+| `POST /web/playlists/jobs` | Submit one collection URL or an ordered list of individual URLs. |
+| `GET /web/playlists/jobs/{job_id}` | Poll the job in the same session. |
+| `GET /web/playlists/jobs/{job_id}/file` | Download the ZIP when the job reports ready. |
+
+Pinchana Web uses its same-origin `/api/playlists/jobs` proxy. See [Browser verification](/api/browser-flow/) for session handling.

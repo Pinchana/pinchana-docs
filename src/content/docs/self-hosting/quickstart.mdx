@@ -1,147 +1,43 @@
 ---
-title: Self-hosting quickstart
-description: Deploy a public Pinchana API and Pinchana Web pair with production-safe authentication, image pins, HTTPS, and optional DLP.
+title: Run the API locally
+description: Start the gateway with Docker Compose and get an API key for your first request.
 ---
 
-A normal public self-hosted Pinchana deployment has two independently deployed applications:
+Use Docker with the Compose plugin and Git. This setup builds the gateway from source and uses your local network. For a public server with a VPN and release images, see [Deploy the API](/deployment/api/).
 
-- **Pinchana API** — gateway, normal scraper modules, Gluetun, shared media cache, and optional DLP profile.
-- **Pinchana Web** — Next.js BFF/browser UI pointing at that API through server-only configuration.
-
-You can run them on one host or separate hosts. In production, put both behind HTTPS reverse proxies.
-
-## 1. Deploy Pinchana API
+## 1. Clone and configure
 
 ```sh
-git clone --recurse-submodules https://github.com/Pinchana/pinchana-api.git
+git clone https://github.com/Pinchana/pinchana-api.git
 cd pinchana-api
 cp .env.example .env
 chmod 600 .env
+openssl rand -hex 32
 ```
 
-Configure at least production VPN and machine authentication:
+Open `.env` and set `PINCHANA_API_KEYS` to a named key. Replace the placeholder with the random value you generated. Keep DLP disabled for this setup.
 
 ```dotenv
-WIREGUARD_PRIVATE_KEY=REPLACE_WITH_PROVIDER_WIREGUARD_PRIVATE_KEY
-GLUETUN_API_KEY=REPLACE_WITH_RANDOM_CONTROL_SECRET
-PINCHANA_API_KEYS={"operator":"REPLACE_WITH_LONG_RANDOM_MACHINE_KEY"}
-```
-
-If Spotify should work, add its client ID/secret.
-
-Resolve the current coherent API release to immutable image digests:
-
-```sh
-python scripts/update_rolling.py --env-file .env --dry-run
-python scripts/update_rolling.py --env-file .env
-```
-
-Start and verify:
-
-```sh
-docker compose --env-file .env config --quiet
-docker compose --env-file .env up --detach
-curl --fail-with-body --silent --show-error http://127.0.0.1:8080/health
-```
-
-Expose only the API gateway through your public reverse proxy, for example `https://api.example.com -> http://127.0.0.1:8080`. Do not intentionally expose scraper or Gluetun control ports to the Internet.
-
-## 2. Configure API browser authentication
-
-Pinchana Web needs the API's isolated browser-session flow. Create a Cloudflare Turnstile widget for the final Web hostname and set the API-side private values:
-
-```dotenv
-TURNSTILE_SECRET_KEY=REPLACE_WITH_PRIVATE_TURNSTILE_SECRET
-TURNSTILE_EXPECTED_HOSTNAME=pinchana.example.com
-TURNSTILE_EXPECTED_ACTION=turnstile-spin-v1
-TURNSTILE_SESSION_SECRET=REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS
-```
-
-Recreate the gateway after changing environment:
-
-```sh
-docker compose --env-file .env up --detach --no-deps --force-recreate server
-```
-
-The public Turnstile **site key** is used by Web; the private secret stays on API.
-
-## 3. Optional Shorts cookies
-
-For YouTube Shorts that require authenticated yt-dlp access, place Netscape-format cookie files under the directory configured by `SHORTS_COOKIES_DIR` (default `./secrets/yt-cookies`).
-
-For rootful Docker and the current root-running Shorts container:
-
-```sh
-sudo install -d -o root -g root -m 0700 secrets/yt-cookies
-sudo chown root:root secrets/yt-cookies/cookies.txt
-sudo chmod 0600 secrets/yt-cookies/cookies.txt
-```
-
-The directory is mounted read-only at `/run/pinchana-cookies`. With rootless Docker, own it with the host user running Docker instead. Never commit cookies.
-
-## 4. Deploy Pinchana Web
-
-In a separate checkout:
-
-```sh
-git clone https://github.com/Pinchana/pinchana-web.git
-cd pinchana-web
-cp .env.example .env
-chmod 600 .env
-```
-
-Set:
-
-```dotenv
-PINCHANA_API_URL=https://api.example.com
-NEXT_PUBLIC_TURNSTILE_SITE_KEY=REPLACE_WITH_PUBLIC_SITE_KEY
-SENTRY_MONITORING_ENABLED=false
-```
-
-`PINCHANA_API_URL` is server-only and must be HTTPS in production. The site key must be the public key corresponding to the API's Turnstile secret and final Web hostname.
-
-Validate/build/start:
-
-```sh
-docker compose --env-file .env config --quiet
-docker compose --env-file .env up --detach --build
-docker compose --env-file .env ps
-```
-
-By default Web binds to `127.0.0.1:3000`. Reverse-proxy your public Web origin, for example `https://pinchana.example.com -> http://127.0.0.1:3000`.
-
-## 5. Custom-instance selector (optional)
-
-A self-hosted Web deployment can point directly at its configured `PINCHANA_API_URL` without an instance certificate.
-
-Configure `PINCHANA_INSTANCE_PUBLIC_KEY` only if you want that Web deployment to let users connect to additional **project-certified** custom API origins. The project signing private key must never be deployed to Web or API.
-
-## 6. Optional DLP
-
-Ordinary YouTube/youtu.be downloads in Web require DLP protocol v2. Keep it disabled until the internal profile is deployed and canaried:
-
-```dotenv
+PINCHANA_API_KEYS={"local":"REPLACE_WITH_YOUR_RANDOM_VALUE"}
 DLP_ENABLED=false
 ```
 
-Pin DLP images with the same coherent release:
+## 2. Start and check the gateway
 
 ```sh
-python scripts/update_rolling.py --env-file .env --dlp --dry-run
-python scripts/update_rolling.py --env-file .env --dlp
+docker compose --env-file .env -f docker-compose.dev.yml up --detach --build
+curl --fail-with-body http://localhost:8080/health
 ```
 
-Then follow [DLP operations and security](/dlp/operations/). Do not simply flip `DLP_ENABLED=true` before the preflight and canary succeed.
+The build can take a few minutes the first time. A healthy response lists the loaded scrapers. If port `8080` is occupied, set `API_HOST_PORT` in `.env` and use that port in the health URL.
 
-## 7. Final checks
+## 3. Try a scrape
 
-From outside the hosts, verify:
+Follow [Make your first API request](/api/quickstart/) with the key you configured. Use a public link from [Supported platforms](/start/platforms/) for your first test.
 
-- the API health endpoint is reachable over HTTPS;
-- the Web page loads over HTTPS;
-- Turnstile successfully establishes a browser session;
-- one normal supported URL processes and previews media;
-- protected media is not anonymously reusable from the API origin;
-- if DLP is enabled, `/web/capabilities` reports protocol 2 and a production YouTube smoke download succeeds.
+Check logs or stop the stack from the same directory.
 
-Keep `.env`, cookies, VPN credentials, and all session/DLP secrets outside source control.
+```sh
+docker compose --env-file .env -f docker-compose.dev.yml logs --tail=100 server
+docker compose --env-file .env -f docker-compose.dev.yml down
+```

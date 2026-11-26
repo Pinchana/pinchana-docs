@@ -1,45 +1,17 @@
 ---
-title: Using Pinchana Web
-description: Verification, URL processing, previews, download modes, settings, and custom API instances.
+title: Use Pinchana Web
+description: Paste a link, prepare the media, and save it in your browser.
 ---
 
-Open `https://pinchana.cc` or your self-hosted Pinchana Web deployment. The interface stays locked until a valid browser session exists.
+1. Open [Pinchana Web](https://pinchana.cc). Complete the verification prompt if it appears.
+2. Paste a [supported link](/start/platforms/). Pick the output mode available for your link.
+3. Select **Prepare** and wait for the result. For a normal post, you can preview the available media.
+4. Select **Download** when the file is ready. The save behavior depends on your browser and your **Automatically save when ready** preference.
 
-## 1. Verify the browser session
+## Prepare several links
 
-On first use, or after a session expires, Pinchana Web shows Cloudflare Turnstile. The browser sends the one-use token to its own `/api/verify` route. The Next.js server forwards it to Pinchana API `/web/verify`, and a successful signed session is stored in an HttpOnly cookie.
+Paste one link per line. Use **Shift+Enter** to add a line while editing. The app lets you review the list before submitting it. In playlist mode, Pinchana prepares one ZIP with the results in input order. [Download types](/start/downloads/)
 
-You never need an API machine key to use the Web interface.
+## Change your preferences
 
-## 2. Paste a supported URL
-
-Paste or type a URL and submit it. For the normal scraper pipeline, Web calls same-origin `/api/scrape`, which forwards to API `POST /v1/web/scrape` and returns the same normalized v1 data model used by machine clients.
-
-Supported normal-pipeline services are listed on [Supported platforms](/start/platforms/).
-
-General `youtube.com` and `youtu.be` URLs are different: when the selected API advertises DLP protocol v2, Web sends them through the private-download workflow instead of the normal scraper router.
-
-## 3. Preview and save
-
-Normal scrape results can include video, images, audio, covers, or slideshow soundtracks. Pinchana Web previews authenticated assets through its own `/api/media/...` route so media requests inherit the server-held session.
-
-The main download mode is remembered as **Media** or **Audio**. Music-service URLs automatically lock to audio behavior. Multi-file results can be saved individually or combined into a ZIP.
-
-Audio extraction/conversion for normal scrape results happens in the browser with the locally bundled FFmpeg WebAssembly runtime. YouTube DLP files are streamed directly to the browser download manager instead of being buffered as a giant JavaScript Blob.
-
-## Settings
-
-Settings are grouped into:
-
-- **General** — automatic saving, ZIP behavior, filename style, motion/background preferences, optional Twitter/X GIF conversion, and optional anonymous performance monitoring when the deployment has monitoring enabled.
-- **YouTube** — DLP quality, codec, container, audio options, dubbed-track preference, embedded subtitle preference, and the encrypted Cookie Vault.
-- **API instance** — select the default API or connect to a project-certified custom instance.
-- **About** — public Web/API revisions, sanitized module build information, coarse device diagnostics, and current service/capability status.
-
-Current Web defaults favor 1080p H.264/MP4 for DLP video, MP3 at 128 kb/s for converted DLP audio, Pretty filenames, automatic saving, and ZIP archives for multi-file results. The API capability response can narrow which DLP options are actually offered.
-
-## Privacy boundaries
-
-Pinchana Web keeps the selected API origin and signed session server-side. Cookie Vault data is encrypted at rest in IndexedDB, and DLP cookie payloads are encrypted in the browser for the specific ephemeral worker before they cross the same-origin proxy.
-
-See [Settings and browser storage](/web/settings-storage/) for the exact storage inventory and [DLP protocol v2](/api/private-downloads-dlp/) for the private-download trust model.
+Open **Settings** to change filename style, download preferences, and supported YouTube options. The language selector is in the top-right corner. If the app cannot use a link or access a file, find the corresponding message in [Troubleshooting](/start/troubleshooting/).

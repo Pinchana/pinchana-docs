@@ -1,45 +1,15 @@
 ---
-title: Overview
-description: What Pinchana API and Pinchana Web do, and how the public pieces fit together.
+title: How Pinchana works
+description: Choose the Web app, a Python package, or the HTTP gateway.
 ---
 
-Pinchana separates extraction, browser UX, authentication, and private downloads into clear trust boundaries.
+| I want to… | Use | What you need |
+| --- | --- | --- |
+| Save media from a link | [Pinchana Web](/start/web-interface/) | A browser |
+| Add a scraper to my Python project | [Python packages](/start/python/) | Python 3.13 or newer |
+| Call Pinchana over HTTP | [HTTP API](/api/quickstart/) | An API URL and a machine key |
+| Run and manage my own gateway | [Self-host the API](/self-hosting/quickstart/) | Docker and its Compose plugin |
 
-## Pinchana API
+The Python packages write media to a local directory and give you metadata in your script. The FastAPI gateway loads the same scraper packages and gives HTTP clients normalized JSON and authenticated links to cached files. Pinchana Web handles verification, previews, and downloads in the browser.
 
-`Pinchana/pinchana-api` is the public orchestration repository. The gateway accepts URLs, matches them against `config/modules.yaml`, calls the appropriate scraper service, stores downloadable assets in a shared cache, and adapts results to the stable API v1 schema.
-
-Production scraper and gateway containers share Gluetun's network namespace. The gateway is the public HTTP entry point; individual scraper services are not meant to be exposed directly in production.
-
-The normal module set is:
-
-`TikTok · Instagram · YouTube Shorts · SoundCloud · YouTube Music · Spotify · Deezer · Threads · Twitter/X`
-
-General YouTube downloads are not another scraper module. They use the optional DLP stack, an asynchronous browser-oriented service with per-job workers and encrypted cookie handoff.
-
-## Pinchana Web
-
-`Pinchana/pinchana-web` is the official browser interface. It is a Next.js 16 server-backed application rather than a static API client.
-
-The browser calls only same-origin `/api/...` routes. Next.js route handlers know the selected Pinchana API origin, forward signed browser sessions, rewrite protected media URLs, stream downloads, and keep the following values out of browser JavaScript:
-
-- the server-only API URL;
-- browser-session bearer tokens;
-- project instance verification keys;
-- API machine keys and API-side secrets.
-
-Visitors are gated by Cloudflare Turnstile. Pinchana API verifies the one-use Turnstile token and returns a signed web-session token; Pinchana Web stores that token in an HttpOnly cookie.
-
-## Custom API instances
-
-The official Web client does not accept arbitrary API URLs. A custom HTTPS origin must publish a project-issued Ed25519 certificate from `GET /web/identity`. The certificate binds the exact API origin, the Web hostname's public Turnstile site key, issuance time, and expiry time.
-
-This prevents the Web server from becoming a generic server-side request proxy and lets users distinguish project-approved instances from arbitrary endpoints.
-
-## Licenses
-
-- Pinchana API and its public service repositories use the MIT license unless a repository states otherwise.
-- Pinchana Web is `AGPL-3.0-only`.
-- These docs describe public API/Web behavior only.
-
-Continue with [Supported platforms](/start/platforms/) for URL coverage or [Web architecture and authentication](/web/architecture-auth/) for the request flow.
+Full YouTube video downloads and playlist ZIPs are separate job flows. Start with [Downloads](/start/downloads/) to see which path your link uses.

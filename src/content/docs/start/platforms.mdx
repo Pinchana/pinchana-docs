@@ -1,32 +1,29 @@
 ---
 title: Supported platforms
-description: URL families handled by the normal scraper modules and by browser-only DLP.
+description: Check which links work in the main scraper, playlist, and YouTube download flows.
 ---
 
-Pinchana API routes normal scrape requests by matching URL patterns in `config/modules.yaml`. Nine scraper modules are enabled in the current stack.
+## Posts and tracks
 
-| Platform | Accepted URL families | Notes |
-| --- | --- | --- |
-| TikTok | `tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com` | Video and photo/slideshow posts are handled by the TikTok module. |
-| Instagram | `instagram.com`, `instagr.am` | Public Instagram post/reel URLs are handled by the Instagram module. |
-| YouTube Shorts | `youtube.com/shorts/...` | The normal scraper module is specifically for Shorts URLs. |
-| SoundCloud | `soundcloud.com`, `on.soundcloud.com` | Music results are treated as audio-first in Web. |
-| YouTube Music | `music.youtube.com` | Audio/music extraction through the normal module pipeline. |
-| Spotify | `open.spotify.com` | The API deployment needs Spotify client credentials. |
-| Deezer | `deezer.com`, `deezer.page.link`, `link.deezer.com` | Audio/music extraction and short-link routing. |
-| Threads | `threads.net`, `threads.com` | Canonical post URLs and current Threads share-link resolution are supported. |
-| Twitter / X | `x.com`, `twitter.com`, `vxtwitter.com`, `fxtwitter.com` | Includes fallback handling when the primary X payload is incomplete. |
+The following link types use the normal scrape flow. Support can vary by post, account permissions, and the configuration of the API instance.
 
-## General YouTube URLs
+| Platform | Example link type |
+| --- | --- |
+| Apple Music | A track on `music.apple.com` |
+| Bluesky | `bsky.app/profile/HANDLE/post/POST_ID` |
+| Coub | `coub.com/view/COUB_ID` or `coub.com/embed/COUB_ID` |
+| Deezer | A track on `deezer.com` or a Deezer share link |
+| Instagram | A post, reel, or supported story on `instagram.com` |
+| SoundCloud | A track on `soundcloud.com` or an `on.soundcloud.com` link |
+| Spotify | A track on `open.spotify.com` |
+| Threads | A post on `threads.com` or `threads.net` |
+| TikTok | A video or photo post and supported share links |
+| X / Twitter | A status on `x.com` or `twitter.com` |
+| YouTube Music | A supported track on `music.youtube.com` |
+| YouTube Shorts | `youtube.com/shorts/VIDEO_ID` |
 
-`youtube.com/watch`, `youtu.be/...`, and other ordinary YouTube URLs are **not** sent to the `shorts` module by Pinchana Web. When the selected API advertises DLP protocol v2, Web uses the asynchronous DLP workflow instead.
+## Playlists and full videos
 
-DLP is intentionally separate because it has a different security and resource model: per-job workers, bounded quality/codec/container choices, optional browser-encrypted cookies, and streamed output files.
-
-If DLP is unavailable, the Web client should not pretend that ordinary YouTube URLs are supported through the Shorts module.
-
-## Routing rules
-
-The gateway requires a complete HTTP(S) URL and chooses the first enabled module whose configured pattern matches. New integrations should send all normal scrape URLs to `POST /v1/scrape` rather than calling scraper service ports directly.
-
-Self-hosters can change enabled modules and endpoint metadata in `config/modules.yaml`, but production Compose still expects the corresponding container, port, image, environment variables, and release workflow mapping to remain consistent.
+- **Playlist ZIPs** use the separate playlist flow. Paste a supported public collection or supply individual media links. [Playlist downloads](/api/playlists/)
+- **Full YouTube videos** on Pinchana Web use private downloads (DLP) when the API instance offers that feature. [Downloads](/start/downloads/)
+- **YouTube group uploads** use a dedicated gateway route for authorized integrations. [HTTP endpoints](/api/endpoints/)

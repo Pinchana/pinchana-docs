@@ -1,95 +1,21 @@
 ---
-title: Troubleshooting
-description: Diagnose browser verification, unsupported URLs, media failures, DLP, custom instances, VPN state, and Shorts cookies.
+title: Troubleshoot a download
+description: Find the quickest next step for verification, link, and download errors.
 ---
 
-Start by separating **Web/BFF**, **API gateway**, **scraper module**, and **DLP** failures. They have different health and authentication boundaries.
+| What you see | What to try |
+| --- | --- |
+| Verification keeps asking again | Reload the page, complete verification, and retry on the same Web origin. Check whether your browser blocks the verification widget or session cookie. |
+| Unsupported URL | Compare it with [Supported platforms](/start/platforms/) and open the post on the original site. Paste the post URL shown there. |
+| The post is missing or access is denied | Open the link on the original platform to check whether the content is still available and your account can play it. |
+| Processing takes a long time | Wait for the job status to change. **Stop waiting** stops browser polling. Work may still be running on the API. |
+| A prepared file expired | Choose **Prepare again** to make a new file. |
+| A playlist link fails | Check whether its listing is public, or paste individual links one per line. |
+| Full YouTube downloads are unavailable | Check whether the connected instance supports private downloads. YouTube Shorts use their own scraper. |
+| A custom API instance fails verification | Check the exact HTTPS origin and its signed instance certificate. [Custom instances](/web/custom-instances/) |
 
-## Web stays on verification
+## Report a reproducible problem
 
-Check the browser network panel for `/api/instance`, `/api/session`, and `/api/verify`.
+For a browser issue, open **Settings → About & diagnostics** and copy the sanitized diagnostics. Include the step that failed and the exact error text. Remove private links and credentials before posting. [Pinchana Web issues](https://github.com/Pinchana/pinchana-web/issues)
 
-- `NEXT_PUBLIC_TURNSTILE_SITE_KEY` must be the site key registered for the deployed Web hostname.
-- Pinchana API must have the matching private `TURNSTILE_SECRET_KEY`.
-- `TURNSTILE_EXPECTED_HOSTNAME` must match the Web hostname.
-- Keep `TURNSTILE_EXPECTED_ACTION=turnstile-spin-v1` unless both projects are deliberately changed together.
-- `TURNSTILE_SESSION_SECRET` must be a random value of at least 32 characters.
-
-Cloudflare test keys are useful for local development. Production must use the real site/secret pair.
-
-## The URL is rejected or unsupported
-
-Normal API routing only covers the URL families listed under [Supported platforms](/start/platforms/). Use a complete `http://` or `https://` URL.
-
-Ordinary YouTube URLs require DLP in the Web client. `youtube.com/watch` must not be treated as a YouTube Shorts URL just because the API contains a `shorts` module.
-
-Machine clients should use `POST /v1/scrape`; `/scrape` is compatibility-only.
-
-## Scrape succeeds but media does not load
-
-Machine media routes require the same `X-API-Key` authentication as the scrape request. Web media routes require a valid signed browser session.
-
-For Web, inspect `/api/media/...`, not the upstream API URL. The Next.js media proxy forwards range requests and the HttpOnly session that browser media elements cannot attach themselves to the API origin.
-
-A missing file can also mean the shared cache was cleaned or a deployment does not share the same `scraper-cache` volume between the gateway and module that created the asset.
-
-## YouTube options are disabled
-
-Web enables DLP controls only after `/api/capabilities` reports a DLP capability with `available: true` and `protocol: 2`.
-
-On the API host:
-
-```sh
-docker compose --env-file .env --profile dlp ps
-python scripts/dlp-prod-preflight.py --env-file .env --phase enable
-```
-
-Keep `DLP_ENABLED=false` until Redis, VPN, DLP API, orchestrator, worker image, storage, networking, and the canary are ready. Enabling only the flag does not make a broken DLP deployment healthy.
-
-## A custom API instance cannot connect
-
-The official Web client requires:
-
-- an HTTPS API origin in production;
-- `GET /web/identity` to return a project-issued certificate envelope;
-- the certificate origin claim to match the entered origin exactly;
-- an unexpired Ed25519 signature verifiable by the Web deployment's `PINCHANA_INSTANCE_PUBLIC_KEY`;
-- the certificate's public Turnstile site key to match the instance's browser flow.
-
-A `503` from `/web/identity` usually means the certificate was not configured inside the API `server` container.
-
-## API health or VPN problems
-
-Check the public gateway first:
-
-```sh
-curl --fail-with-body --silent --show-error http://127.0.0.1:8080/health
-```
-
-In production, scraper traffic uses Gluetun's network namespace. Do **not** use `docker restart gluetun`; recreate it so credentials and environment are applied correctly:
-
-```sh
-docker compose --env-file .env up --detach --force-recreate gluetun
-```
-
-Then inspect gateway/module logs and `GET /admin/vpn/status` with an authorized machine key when deeper VPN diagnostics are necessary.
-
-## YouTube Shorts asks for authentication
-
-The `shorts` service can read Netscape-format cookie files from the host directory configured by `SHORTS_COOKIES_DIR`, mounted read-only at `/run/pinchana-cookies`.
-
-For the current container, running as root, a conservative host setup is:
-
-```sh
-sudo chown -R root:root secrets/yt-cookies
-sudo chmod 700 secrets/yt-cookies
-sudo chmod 600 secrets/yt-cookies/cookies.txt
-```
-
-With rootless Docker, use the host user that runs Docker instead. Never commit cookies to Git.
-
-## Useful diagnostics
-
-Pinchana Web's About section can copy a sanitized diagnostic summary containing public build revisions, coarse browser/device state, current activity, service count, and DLP availability. It intentionally omits submitted URLs, media metadata, custom origins, secrets, IP addresses, and the full user agent.
-
-For API deployment issues, prefer `docker compose ... config --quiet`, `docker compose ps`, targeted logs, `/health`, and the provided preflight/update scripts over dumping full rendered configuration.
+If you run the API, also check `/health` and the gateway logs. [Operations](/self-hosting/operations/)
