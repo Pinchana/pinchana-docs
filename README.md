@@ -24,3 +24,7 @@ bun run preview
 ```
 
 The production export lives in `dist/`, including the local search index. Use [Build and serve these docs](src/content/docs/deployment/docs.mdx) to run it with Compose and Nginx.
+
+## Plain-text docs for agents
+
+Start at `/agents.txt` for the page index. Add `agents.txt` to a docs page URL to read a plain-text copy, for example `/start/python/agents.txt`. The build generates these files from the same source as the site and advertises them in each page's HTML head. Fumadocs also publishes `/llms.txt` and `/llms-full.txt`.

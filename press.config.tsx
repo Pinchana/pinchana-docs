@@ -1,10 +1,11 @@
 import { getCollection } from 'astro:content';
 import { toFumadocsSource } from '@fumadocs/astro/source';
 import { createPress } from '@fumapress/astro/config';
+import { agentsPlugin } from './src/agents';
 
 export default createPress(
 	toFumadocsSource(await getCollection('docs'), await getCollection('meta')),
-).config({
+).plugins(agentsPlugin).config({
 	site: {
 		name: 'Pinchana Docs',
 		git: { user: 'Pinchana', repo: 'pinchana-docs', branch: 'main', rootDir: '.' },
