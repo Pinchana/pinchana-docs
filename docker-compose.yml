@@ -14,7 +14,6 @@ services:
       - ./press.config.tsx:/app/press.config.tsx:ro
       - ./tsconfig.json:/app/tsconfig.json:ro
       - ./src:/app/src:ro
-      - ./public:/app/public:ro
       - docs-node-modules:/app/node_modules
       - docs-astro-cache:/app/.astro
       - docs-dist:/app/dist
